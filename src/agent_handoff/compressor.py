@@ -25,90 +25,97 @@ def compress_content(content: str, profile: Profile) -> str:
     """Apply compression rules to content based on target profile.
 
     This is a rule-based compression engine for v0.1.
-    Future versions may use LLM-based compression.
+    Strategy: Preserve document structure, remove only obvious noise.
     """
     lines = content.split("\n")
     cleaned_lines = _remove_terminal_formatting(lines)
     compressed_lines: list[str] = []
-    seen: set[str] = set()
+    skip_next_blank = False
+    prev_was_blank = False
 
-    # Section 1: Objective
-    objective = _extract_objective(cleaned_lines)
-    if objective:
-        compressed_lines.append(_section("Objective", profile))
-        compressed_lines.append(f"{objective}\n")
+    for line in cleaned_lines:
+        stripped = line.strip()
 
-    # Section 2: Context Summary
-    compressed_lines.append(_section("Context Summary", profile))
-    summary = _extract_summary(cleaned_lines)
-    compressed_lines.append(f"{summary}\n")
+        # Skip consecutive blank lines (keep only one)
+        if not stripped:
+            if prev_was_blank:
+                continue
+            prev_was_blank = True
+            compressed_lines.append("")
+            continue
+        prev_was_blank = False
 
-    # Section 3: Key Facts
-    facts = _extract_facts(cleaned_lines)
-    if facts:
-        compressed_lines.append(_section("Key Facts", profile))
-        for f in facts:
-            if f not in seen:
-                compressed_lines.append(_list_item(f, profile))
-                seen.add(f)
-        compressed_lines.append("")
+        # Skip obvious noise patterns
+        if _is_noise(stripped):
+            continue
 
-    # Section 4: Key Decisions
-    decisions = _extract_decisions(cleaned_lines)
-    if decisions:
-        compressed_lines.append(_section("Key Decisions", profile))
-        for d in decisions:
-            if d not in seen:
-                compressed_lines.append(_list_item(d, profile))
-                seen.add(d)
-        compressed_lines.append("")
+        # Keep everything else (headers, content, lists, code blocks)
+        compressed_lines.append(line)
 
-    # Section 5: Current State
-    current_state = _extract_current_state(cleaned_lines)
-    if current_state:
-        compressed_lines.append(_section("Current State", profile))
-        compressed_lines.append(f"{current_state}\n")
+    # Remove trailing blank lines
+    result = "\n".join(compressed_lines).strip() + "\n"
+    return result
 
-    # Section 6: Technical Details
-    tech_refs = _extract_tech_references(cleaned_lines, profile)
-    code_blocks = _extract_code_blocks(cleaned_lines)
-    if tech_refs or code_blocks:
-        compressed_lines.append(_section("Technical Details", profile))
-        for ref in tech_refs:
-            if ref not in seen:
-                compressed_lines.append(_list_item(ref, profile))
-                seen.add(ref)
-        if code_blocks and profile.preserve_code_blocks:
-            for block in code_blocks:
-                compressed_lines.append(block)
-                compressed_lines.append("")
 
-    # Section 7: Open Items
-    tasks = _extract_tasks(cleaned_lines)
-    open_questions = _extract_open_questions(cleaned_lines)
-    if tasks or open_questions:
-        compressed_lines.append(_section("Open Items", profile))
-        for t in tasks:
-            if t not in seen:
-                compressed_lines.append(_list_item(t, profile))
-                seen.add(t)
-        for q in open_questions:
-            if q not in seen:
-                compressed_lines.append(_list_item(q, profile))
-                seen.add(q)
-        compressed_lines.append("")
+def _is_noise(line: str) -> bool:
+    """Check if a line is obvious noise to remove."""
+    lower = line.lower().strip()
+    stripped = line.strip()
 
-    # Section 8: Constraints
-    constraints = _extract_constraints(cleaned_lines)
-    if constraints:
-        compressed_lines.append(_section("Constraints & Requirements", profile))
-        for c in constraints:
-            if c not in seen:
-                compressed_lines.append(_list_item(c, profile))
-                seen.add(c)
-        compressed_lines.append("")
+    # Skip empty lines
+    if not stripped:
+        return False
 
-    return "\n".join(compressed_lines).strip() + "\n"
+    # Conversational filler (English)
+    noise_patterns_en = [
+        "let me explain",
+        "here's what i found",
+        "i hope this helps",
+        "let me know if",
+        "feel free to ask",
+        "happy to help",
+        "glad to assist",
+        "as an ai",
+        "as a language model",
+        "i'm an ai",
+    ]
+    if any(pattern in lower for pattern in noise_patterns_en):
+        return True
+
+    # Conversational filler (Chinese)
+    noise_patterns_zh = [
+        "好的，我来帮你",
+        "首先，让我",
+        "接下来是",
+        "太好了！",
+        "现在让我",
+        "如果你想让我",
+        "希望这个实现对你有帮助",
+        "如果有什么问题，随时问我",
+        "很高兴",
+        "希望对你有帮助",
+        "如有问题",
+        "请随时",
+    ]
+    if any(pattern in stripped for pattern in noise_patterns_zh):
+        return True
+
+    # Greetings and sign-offs
+    if lower in ["hello", "hi", "hey", "thanks", "thank you", "bye", "goodbye",
+                  "你好", "谢谢", "再见", "好的", "收到"]:
+        return True
+
+    # Decorative separators
+    if all(c in '-=*─━│┃┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬ ' for c in stripped):
+        return True
+
+    # Claude Code / tool banners (inside code blocks)
+    if "╭" in stripped or "╰" in stripped:
+        return True
+    if "Claude Code" in stripped and "Anthropic" in stripped:
+        return True
+
+    return False
 
 
 def _remove_terminal_formatting(lines: list[str]) -> list[str]:
@@ -213,70 +220,101 @@ def _extract_summary(lines: list[str]) -> str:
 
 
 def _extract_facts(lines: list[str]) -> list[str]:
-    """Extract concrete facts and information."""
+    """Extract concrete facts, metrics, and data points."""
     facts: list[str] = []
+    box_chars = set('─━│┃┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬')
     for line in lines:
+        # Skip box drawing, code blocks, empty lines
+        if any(c in box_chars for c in line) or line.strip().startswith("```"):
+            continue
         stripped = line.strip().lstrip("- *").strip()
+        if not stripped or len(stripped) < 5:
+            continue
         lower = stripped.lower()
-        # Configuration, versions, data points
-        if any(kw in lower for kw in ["version", "config", "setting", "parameter", "value"]):
+        # Match metrics, numbers, percentages
+        if any(kw in lower for kw in ["%", "万", "千", "元", "¥", "usd", "users", "metric", "kpi", "目标", "实际", "达成"]):
             facts.append(stripped)
-        # Concrete technical facts
-        elif any(kw in lower for kw in ["uses", "requires", "depends on", "based on", "built with"]):
+        # Match data points with colons (key: value format)
+        elif ":" in stripped and len(stripped) < 100:
             facts.append(stripped)
-    return facts
+        # Match lines with numbers that look like data
+        elif any(char.isdigit() for char in stripped) and len(stripped) < 80:
+            facts.append(stripped)
+    return facts[:20]  # Limit to top 20 facts
 
 
 def _extract_decisions(lines: list[str]) -> list[str]:
-    """Extract decision statements."""
+    """Extract decision statements and recommendations."""
     decisions: list[str] = []
-    for line in lines:
-        stripped = line.strip().lstrip("- *").strip()
-        lower = stripped.lower()
-        if any(kw in lower for kw in ["we decided", "chose", "selected", "decision:", "chosen"]):
-            decisions.append(stripped)
-        elif lower.startswith("decision"):
-            decisions.append(stripped)
-    return decisions
-
-
-def _extract_current_state(lines: list[str]) -> str:
-    """Extract current state or progress information."""
     box_chars = set('─━│┃┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬')
-    state_parts: list[str] = []
     for line in lines:
-        # Skip lines with box drawing characters
         if any(c in box_chars for c in line):
             continue
         stripped = line.strip().lstrip("- *").strip()
+        if not stripped or len(stripped) < 5:
+            continue
         lower = stripped.lower()
-        if any(kw in lower for kw in ["currently", "now", "status", "progress", "implemented", "completed", "done"]):
+        # English keywords
+        if any(kw in lower for kw in ["we decided", "chose", "selected", "decision:", "chosen", "recommend", "建议", "决定", "选择", "策略"]):
+            decisions.append(stripped)
+        elif lower.startswith("decision") or lower.startswith("建议"):
+            decisions.append(stripped)
+    return decisions[:10]
+
+
+def _extract_current_state(lines: list[str]) -> str:
+    """Extract current state, status, and progress information."""
+    box_chars = set('─━│┃┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬')
+    state_parts: list[str] = []
+    for line in lines:
+        if any(c in box_chars for c in line) or line.strip().startswith("```"):
+            continue
+        stripped = line.strip().lstrip("- *").strip()
+        if not stripped or len(stripped) < 5:
+            continue
+        lower = stripped.lower()
+        # Match status/progress keywords
+        if any(kw in lower for kw in ["currently", "now", "status", "progress", "implemented", "completed", "done", "当前", "现状", "阶段", "完成"]):
             state_parts.append(stripped)
-    return " ".join(state_parts) if state_parts else ""
+    return " ".join(state_parts[:5]) if state_parts else ""
 
 
 def _extract_open_questions(lines: list[str]) -> list[str]:
-    """Extract unresolved questions or unknowns."""
+    """Extract unresolved questions, risks, and unknowns."""
     questions: list[str] = []
+    box_chars = set('─━│┃┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬')
     for line in lines:
+        if any(c in box_chars for c in line):
+            continue
         stripped = line.strip().lstrip("- *").strip()
+        if not stripped or len(stripped) < 5:
+            continue
         lower = stripped.lower()
-        if "?" in stripped or any(kw in lower for kw in ["unknown", "unclear", "question", "tbd", "todo", "need to decide"]):
+        # Match questions and unknowns
+        if "?" in stripped or any(kw in lower for kw in ["unknown", "unclear", "question", "tbd", "todo", "need to decide", "风险", "问题", "待定"]):
             questions.append(stripped)
-    return questions
+    return questions[:10]
 
 
 def _extract_tasks(lines: list[str]) -> list[str]:
-    """Extract task/action items."""
+    """Extract task/action items and TODOs."""
     tasks: list[str] = []
+    box_chars = set('─━│┃┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬')
     for line in lines:
+        if any(c in box_chars for c in line):
+            continue
         stripped = line.strip()
+        if not stripped or len(stripped) < 5:
+            continue
+        # Match checkbox format
         if stripped.startswith("- [ ]") or stripped.startswith("- [x]"):
             tasks.append(stripped.lstrip("- [ ]").strip())
         elif stripped.startswith("- "):
             lower = stripped.lower()
-            if any(kw in lower for kw in ["todo", "need to", "must", "should", "action:"]):
+            # Match action keywords
+            if any(kw in lower for kw in ["todo", "need to", "must", "should", "action:", "需要", "必须", "下一步"]):
                 tasks.append(stripped[2:].strip())
+    return tasks[:10]
     return tasks
 
 

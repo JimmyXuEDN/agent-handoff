@@ -1,36 +1,15 @@
-## Context Summary
+# 实现用户认证模块 — Mimo Coding Session
 
-实现用户认证模块 — Mimo Coding Session 为 agent-handoff 项目实现用户认证模块，支持 JWT 认证。 1. 数据库设计
+## 任务目标
 
-## Key Facts
+为 agent-handoff 项目实现用户认证模块，支持 JWT 认证。
 
-- raise ValueError("Token expired")
-- raise ValueError("Invalid token")
-- except ValueError as e:
+## 实现过程
 
-## Current State
+### 1. 数据库设计
 
-created_at TIMESTAMP DEFAULT NOW(), updated_at TIMESTAMP DEFAULT NOW() expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES) raise HTTPException(status_code=400, detail="Email already registered") raise HTTPException(status_code=401, detail="Invalid credentials") raise HTTPException(status_code=401, detail=str(e)) assert response.status_code == 200 assert response.status_code == 200 assert response.status_code == 200
+创建用户表：
 
-## Technical Details
-
-- @app.post("/auth/register"
-- @app.post("/auth/login"
-- @app.get("/auth/me"
-- base_url="http://test"
-- client.post("/auth/register"
-- client.post("/auth/login"
-- client.get("/auth/me"
-- 新增：`src/auth/router.py
-- 新增：`src/auth/service.py
-- 新增：`src/auth/models.py
-- 新增：`tests/test_auth.py
-- 修改：`src/main.py
-- tests/test_auth.py::test_register
-- tests/test_auth.py::test_login
-- tests/test_auth.py::test_get_current_user
-- tests/test_auth.py::test_invalid_password
-- tests/test_auth.py::test_expired_token
 ```sql
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,
@@ -40,6 +19,10 @@ CREATE TABLE users (
     updated_at TIMESTAMP DEFAULT NOW()
 );
 ```
+
+### 2. 密码哈希
+
+使用 bcrypt 进行密码哈希：
 
 ```python
 import bcrypt
@@ -51,6 +34,8 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, hashed: str) -> bool:
     return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
 ```
+
+### 3. JWT 生成
 
 ```python
 from datetime import datetime, timedelta
@@ -74,6 +59,8 @@ def decode_token(token: str) -> dict:
     except jwt.InvalidTokenError:
         raise ValueError("Invalid token")
 ```
+
+### 4. FastAPI 路由
 
 ```python
 from fastapi import FastAPI, HTTPException, Depends
@@ -116,6 +103,8 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     except ValueError as e:
         raise HTTPException(status_code=401, detail=str(e))
 ```
+
+### 5. 测试
 
 ```python
 import pytest
@@ -161,6 +150,31 @@ async def test_get_current_user():
         assert response.status_code == 200
         assert response.json()["email"] == "test@example.com"
 ```
+
+## 遇到的问题
+
+1. **SECRET_KEY 硬编码** — 应该从环境变量读取
+2. **Token 过期处理** — 需要刷新机制
+3. **密码强度验证** — 没有实现
+4. **邮箱格式验证** — 没有实现
+
+## 后续改进
+
+1. 实现 Token 刷新机制
+2. 添加密码强度验证
+3. 添加邮箱格式验证
+4. 实现密码重置功能
+5. 添加登录尝试限制
+
+## 文件变更
+
+- 新增：`src/auth/router.py` — 认证路由
+- 新增：`src/auth/service.py` — 认证服务
+- 新增：`src/auth/models.py` — 用户模型
+- 新增：`tests/test_auth.py` — 认证测试
+- 修改：`src/main.py` — 添加路由
+
+## 测试结果
 
 ```
 tests/test_auth.py::test_register PASSED
