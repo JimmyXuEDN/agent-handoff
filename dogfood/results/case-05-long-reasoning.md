@@ -10,11 +10,11 @@ Source Model: Claude
 
 ## Input Metrics
 
-| Metric | Raw | Handoff |
-|---|---|---|
-| Characters | | |
-| Estimated tokens | | |
-| Compression ratio | | |
+| Metric | A: Raw | B: Handoff | C: Compact |
+|---|---|---|---|
+| Characters | | | |
+| Estimated tokens | | | |
+| Compression ratio | — | | |
 
 
 ## Task
@@ -29,45 +29,59 @@ Based on the technical analysis report provided, perform the following:
 6. **Alternative Approach** — Propose one alternative to microservices that might achieve similar goals with less complexity
 
 
-## Raw Context Result
+## Group A: Raw Context Result
 
 ### Response
 
 Paste response from ChatGPT/Mimo using raw input here.
 
 
-## Handoff Context Result
+## Group B: Handoff Default Result
 
 ### Response
 
 Paste response from ChatGPT/Mimo using compressed input here.
 
 
+## Group C: Handoff Compact Result
+
+### Response
+
+(Complete in Round 2)
+
+
 ## Quality Evaluation
 
 Score 1-5:
 
-| Dimension | Raw | Handoff |
-|---|---|---|
-| Context understanding | | |
-| Fact accuracy | | |
-| Decision preservation | | |
-| Next action quality | | |
-| Completeness | | |
-| Cognitive load | | |
+| Dimension | A: Raw | B: Handoff | C: Compact |
+|---|---|---|---|
+| Context understanding | | | |
+| Fact accuracy | | | |
+| Decision preservation | | | |
+| Next action quality | | | |
+| Completeness | | | |
+| Cognitive load | | | |
+| Hallucination | | | |
 
 
 ## Missing Information
 
-What was lost in the handoff version?
+What was lost in B? In C?
 
 
 ## Improvements
 
-What became better in the handoff version?
+What became better in B? In C?
 
 
 ## Final Verdict
 
 Winner:
 Reason:
+
+## Success Criteria Check
+
+- [ ] Strong Win: Quality ≥ Raw, Token ≤ 70%
+- [ ] Acceptable: Quality ≤10% lower, Token ≥50% reduced
+- [ ] Fail: Lost decisions/facts/wrong recommendations

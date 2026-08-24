@@ -1,6 +1,6 @@
 # Benchmark Results
 
-A/B comparison results for agent-handoff validation.
+A/B/C comparison results for agent-handoff validation.
 
 ## Purpose
 
@@ -8,33 +8,52 @@ Prove that compressed context from agent-handoff helps a receiving AI agent perf
 
 ## Methodology
 
-For each case:
+For each case, run 3 groups:
 
-1. **Control (A):** Paste `raw_input.md` to AI agent, execute `task.md`
-2. **Treatment (B):** Compress `raw_input.md`, paste result to AI agent, execute `task.md`
-3. **Compare:** Score both responses on 5 dimensions (1-5 scale)
+| Group | Input | Command |
+|-------|-------|---------|
+| A | Raw原文 | (paste raw_input.md directly) |
+| B | Handoff 默认 | `handoff compress raw_input.md -t chatgpt --stdout` |
+| C | Handoff compact | `handoff compress raw_input.md -t chatgpt --compact --stdout` |
 
-## Cases
+First round: skip Group C (test protocol, not extreme compression).
 
-| Case | Category | Status |
-|------|----------|--------|
-| 01-architecture-audit | Code review | Pending |
-| 04-product-strategy | Business strategy | Pending |
-| 05-long-reasoning | Executive summary | Pending |
+## Execution Order
 
-## Scoring Dimensions
+| Priority | Case | Category | Why First |
+|----------|------|----------|-----------|
+| 1 | 01-architecture-audit | Code review | Core use case — Claude Code → ChatGPT handoff |
+| 2 | 05-long-reasoning | Executive summary | Tests long-context distillation |
+| 3 | 04-product-strategy | Business strategy | Tests extreme compression boundary |
+
+**Why not 04 first:**容易产生假阳性。模型可能回答很好，但战略依据已丢失。
+
+## Scoring Dimensions (7 items)
 
 | Dimension | Weight | Description |
 |-----------|--------|-------------|
-| Context understanding | 25% | Does the AI grasp the situation? |
+| Context understanding | 20% | Does the AI grasp the situation? |
 | Fact accuracy | 20% | Are facts preserved correctly? |
 | Decision preservation | 15% | Are decisions retained? |
-| Next action quality | 25% | Are recommendations actionable? |
-| Completeness | 15% | Is anything important missing? |
+| Next action quality | 20% | Are recommendations actionable? |
+| Completeness | 10% | Is anything important missing? |
+| Cognitive load | 5% | Is the response faster/more focused? |
+| **Hallucination** | 10% | Did the AI invent missing information? (1=obvious errors, 5=no fabrication) |
 
-## Expected Outcome
+## Success Criteria
 
-If Handoff wins on 2+ dimensions with higher scores, agent-handoff validates its value.
+### Strong Win
+- Quality ≥ Raw
+- Token ≤ Raw 70%
+
+### Acceptable
+- Quality slightly lower (≤10%)
+- Token significantly reduced (≥50%)
+
+### Fail
+- Lost critical decisions
+- Incorrect facts
+- Wrong next-step recommendations
 
 ## Files
 
