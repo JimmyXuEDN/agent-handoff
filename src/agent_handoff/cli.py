@@ -11,6 +11,7 @@ from rich.table import Table
 from agent_handoff import __version__
 from agent_handoff.compressor import compress_content, count_tokens_approx
 from agent_handoff.config import TARGET_NAMES, get_profile
+from agent_handoff.evaluator import evaluate, generate_report
 
 app = typer.Typer(
     name="handoff",
@@ -135,6 +136,63 @@ def compress(
     table.add_row("Before", f"{before_tokens:,}")
     table.add_row("After", f"{after_tokens:,}")
     table.add_row("Reduction", f"{reduction:.1f}%")
+    console.print(table)
+
+
+@app.command("evaluate")
+def evaluate_cmd(
+    raw: Path = typer.Option(..., "--raw", "-r", help="Raw input file"),
+    handoff: Path = typer.Option(..., "--handoff", "-h", help="Handoff output file"),
+    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Output report file"),
+    case_name: str = typer.Option("unnamed", "--case", "-c", help="Case name for report"),
+) -> None:
+    """Evaluate handoff compression quality.
+
+    Compares raw input with handoff output to measure information preservation.
+
+    Examples:
+
+        # Evaluate compression
+        handoff evaluate --raw input.md --handoff input.handoff.md
+
+        # With case name and output
+        handoff evaluate --raw raw.md --handoff compressed.md --case "auth-module" --output report.md
+    """
+    if not raw.exists():
+        console.print(f"[red]Error:[/red] Raw file not found: {raw}")
+        raise typer.Exit(1)
+
+    if not handoff.exists():
+        console.print(f"[red]Error:[/red] Handoff file not found: {handoff}")
+        raise typer.Exit(1)
+
+    raw_content = raw.read_text()
+    handoff_content = handoff.read_text()
+
+    # Run evaluation
+    result = evaluate(
+        raw=raw_content,
+        handoff=handoff_content,
+        case_name=case_name,
+    )
+
+    # Generate report
+    report = generate_report(result)
+
+    # Output
+    if output:
+        output.write_text(report)
+        console.print(f"\nReport written to: [bold]{output}[/bold]")
+    else:
+        console.print(report)
+
+    # Show summary
+    table = Table(title="Evaluation Summary", show_header=False)
+    table.add_column("Metric", style="cyan")
+    table.add_column("Value", style="green")
+    table.add_row("Preservation", f"{result.preservation_score:.1%}")
+    table.add_row("Compression", f"{result.compression_ratio:.1%}")
+    table.add_row("Verdict", result.verdict)
     console.print(table)
 
 

@@ -26,7 +26,9 @@ def test_cli_compress(tmp_path: Path):
     output_file = tmp_path / "test.handoff.md"
     assert output_file.exists()
     content = output_file.read_text()
-    assert "## Context Summary" in content
+    # v0.1 preserves original structure
+    assert "# Test" in content
+    assert "Please do something" in content
 
 
 def test_cli_compress_with_target(tmp_path: Path):
