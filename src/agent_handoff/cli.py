@@ -1,5 +1,6 @@
 """CLI entry point for agent-handoff."""
 
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -41,36 +42,87 @@ def main(
 
 @app.command()
 def compress(
-    input_file: Path = typer.Argument(..., help="Markdown file to compress"),
+    input_file: Optional[Path] = typer.Argument(None, help="Markdown file to compress (omit for stdin)"),
     target: str = typer.Option(
         "generic",
         "--target",
         "-t",
         help=f"Target AI agent: {', '.join(TARGET_NAMES)}",
     ),
+    output: bool = typer.Option(
+        False,
+        "--output",
+        "-o",
+        help="Also write to <input>.handoff.md (stdin mode: write to output.handoff.md)",
+    ),
+    stdout: bool = typer.Option(
+        False,
+        "--stdout",
+        help="Print compressed output to stdout (default for stdin mode)",
+    ),
 ) -> None:
-    """Compress markdown input into compact context for an AI agent."""
+    """Compress markdown input into compact context for an AI agent.
 
-    if not input_file.exists():
-        console.print(f"[red]Error:[/red] File not found: {input_file}")
-        raise typer.Exit(1)
+    Examples:
 
+        # Compress file, write to <file>.handoff.md
+
+        handoff compress input.md -t claude
+
+        # Pipe from clipboard (macOS), print to stdout
+
+        pbpaste | handoff compress -t chatgpt
+
+        # Pipe from file, write to disk
+
+        cat input.md | handoff compress -t mimo -o
+    """
     if target not in TARGET_NAMES:
         console.print(f"[red]Error:[/red] Unknown target: {target}")
         console.print(f"Available targets: {', '.join(TARGET_NAMES)}")
         raise typer.Exit(1)
 
     profile = get_profile(target)
-    content = input_file.read_text()
 
+    # Read input: file or stdin
+    if input_file is not None:
+        if not input_file.exists():
+            console.print(f"[red]Error:[/red] File not found: {input_file}")
+            raise typer.Exit(1)
+        content = input_file.read_text()
+        default_output_path = input_file.with_suffix(".handoff.md")
+    else:
+        # Read from stdin
+        if sys.stdin.isatty():
+            console.print("[yellow]Paste content, then press Ctrl+D (Unix) or Ctrl+Z (Windows):[/yellow]")
+        content = sys.stdin.read()
+        if not content.strip():
+            console.print("[red]Error:[/red] No input provided")
+            raise typer.Exit(1)
+        default_output_path = Path("output.handoff.md")
+
+    # Compress
     before_tokens = count_tokens_approx(content)
     compressed = compress_content(content, profile)
     after_tokens = count_tokens_approx(compressed)
     reduction = ((before_tokens - after_tokens) / before_tokens * 100) if before_tokens > 0 else 0
 
-    output_path = input_file.with_suffix(".handoff.md")
-    output_path.write_text(compressed)
+    # Output
+    if stdout or input_file is None:
+        # Print to stdout
+        console.print(compressed)
+    elif output:
+        # Write to file
+        out_path = default_output_path
+        out_path.write_text(compressed)
+        console.print(f"\nOutput written to: [bold]{out_path}[/bold]")
+    else:
+        # Default: write to file for file mode
+        out_path = default_output_path
+        out_path.write_text(compressed)
+        console.print(f"\nOutput written to: [bold]{out_path}[/bold]")
 
+    # Stats (always show)
     table = Table(title="Token Statistics", show_header=False)
     table.add_column("Metric", style="cyan")
     table.add_column("Value", style="green")
@@ -78,7 +130,6 @@ def compress(
     table.add_row("After", f"{after_tokens:,}")
     table.add_row("Reduction", f"{reduction:.1f}%")
     console.print(table)
-    console.print(f"\nOutput written to: [bold]{output_path}[/bold]")
 
 
 if __name__ == "__main__":
