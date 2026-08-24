@@ -6,3 +6,4 @@ dist/
 build/
 dogfood/**/response-*.md
 dogfood/**/*.handoff.md
+docs/
