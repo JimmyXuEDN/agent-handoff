@@ -21,40 +21,111 @@ def count_tokens_approx(text: str) -> int:
     return int(len(text.split()) * 1.3)
 
 
-def compress_content(content: str, profile: Profile) -> str:
+def compress_content(content: str, profile: Profile, compact: bool = False) -> str:
     """Apply compression rules to content based on target profile.
 
     This is a rule-based compression engine for v0.1.
     Strategy: Preserve document structure, remove only obvious noise.
+
+    Args:
+        content: Input text to compress
+        profile: Target AI agent profile
+        compact: If True, minimize whitespace for token savings
     """
     lines = content.split("\n")
     cleaned_lines = _remove_terminal_formatting(lines)
     compressed_lines: list[str] = []
-    skip_next_blank = False
+    in_code_block = False
     prev_was_blank = False
 
     for line in cleaned_lines:
         stripped = line.strip()
 
-        # Skip consecutive blank lines (keep only one)
-        if not stripped:
-            if prev_was_blank:
-                continue
-            prev_was_blank = True
-            compressed_lines.append("")
+        # Track code blocks - preserve formatting inside
+        if stripped.startswith("```"):
+            in_code_block = not in_code_block
+            compressed_lines.append(line)
+            prev_was_blank = False
             continue
-        prev_was_blank = False
+
+        # Inside code blocks - check for tool banners
+        if in_code_block:
+            # Remove Claude Code / tool banners even inside code blocks
+            if _is_tool_banner(stripped):
+                continue
+            compressed_lines.append(line)
+            prev_was_blank = False
+            continue
 
         # Skip obvious noise patterns
         if _is_noise(stripped):
             continue
 
-        # Keep everything else (headers, content, lists, code blocks)
-        compressed_lines.append(line)
+        # Handle blank lines
+        if not stripped:
+            if compact:
+                # In compact mode, skip all blank lines outside code blocks
+                continue
+            elif prev_was_blank:
+                # In normal mode, skip consecutive blank lines
+                continue
+            prev_was_blank = True
+            compressed_lines.append("")
+            continue
+
+        prev_was_blank = False
+
+        # In compact mode, collapse multiple spaces
+        if compact:
+            # Keep header markers and list markers intact
+            if stripped.startswith("#") or stripped.startswith("- ") or stripped.startswith("* "):
+                compressed_lines.append(line)
+            else:
+                # Collapse spaces but keep the line
+                compressed_lines.append(" ".join(stripped.split()))
+        else:
+            compressed_lines.append(line)
 
     # Remove trailing blank lines
     result = "\n".join(compressed_lines).strip() + "\n"
+
+    # Remove empty code blocks (``` immediately followed by ```)
+    import re
+    result = re.sub(r'```\s*```', '', result)
+    # Clean up multiple blank lines left behind
+    result = re.sub(r'\n{3,}', '\n\n', result)
+
     return result
+
+
+def _is_tool_banner(line: str) -> bool:
+    """Check if line is a CLI tool banner (Claude Code, Copilot, etc.)."""
+    stripped = line.strip()
+    if not stripped:
+        return False
+
+    # Box drawing corners that form banner borders
+    if "╭" in stripped or "╰" in stripped or "╮" in stripped or "╯" in stripped:
+        return True
+
+    # Lines that start and end with vertical bar (banner content)
+    if stripped.startswith("│") and stripped.endswith("│"):
+        return True
+
+    # Lines that are primarily box drawing chars (banner borders)
+    box_chars = set('│┃║─━═')
+    non_box = [c for c in stripped if c not in box_chars and not c.isspace()]
+    # If most chars are box drawing, it's a banner border
+    if len(non_box) < len(stripped) * 0.3:
+        return True
+
+    # Tool name patterns
+    if "Claude Code" in stripped:
+        return True
+    if "GitHub Copilot" in stripped:
+        return True
+
+    return False
 
 
 def _is_noise(line: str) -> bool:

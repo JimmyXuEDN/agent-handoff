@@ -60,6 +60,11 @@ def compress(
         "--stdout",
         help="Print compressed output to stdout (default for stdin mode)",
     ),
+    compact: bool = typer.Option(
+        False,
+        "--compact",
+        help="Dense output: minimize whitespace, reduce tokens",
+    ),
 ) -> None:
     """Compress markdown input into compact context for an AI agent.
 
@@ -73,9 +78,9 @@ def compress(
 
         pbpaste | handoff compress -t chatgpt
 
-        # Pipe from file, write to disk
+        # Dense output for token savings
 
-        cat input.md | handoff compress -t mimo -o
+        pbpaste | handoff compress -t chatgpt --compact --stdout | pbcopy
     """
     if target not in TARGET_NAMES:
         console.print(f"[red]Error:[/red] Unknown target: {target}")
@@ -103,7 +108,7 @@ def compress(
 
     # Compress
     before_tokens = count_tokens_approx(content)
-    compressed = compress_content(content, profile)
+    compressed = compress_content(content, profile, compact=compact)
     after_tokens = count_tokens_approx(compressed)
     reduction = ((before_tokens - after_tokens) / before_tokens * 100) if before_tokens > 0 else 0
 
