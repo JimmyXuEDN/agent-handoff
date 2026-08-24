@@ -114,8 +114,9 @@ def compress(
 
     # Output
     if stdout or input_file is None:
-        # Print to stdout
-        console.print(compressed)
+        # Print to stdout (no extra newline in compact mode)
+        end = "" if compact else "\n"
+        console.print(compressed, end=end)
     elif output:
         # Write to file
         out_path = default_output_path

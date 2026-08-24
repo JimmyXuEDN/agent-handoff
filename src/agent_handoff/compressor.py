@@ -30,13 +30,12 @@ def compress_content(content: str, profile: Profile, compact: bool = False) -> s
     Args:
         content: Input text to compress
         profile: Target AI agent profile
-        compact: If True, minimize whitespace for token savings
+        compact: If True, minimize all whitespace for maximum token savings
     """
     lines = content.split("\n")
     cleaned_lines = _remove_terminal_formatting(lines)
     compressed_lines: list[str] = []
     in_code_block = False
-    prev_was_blank = False
 
     for line in cleaned_lines:
         stripped = line.strip()
@@ -45,7 +44,6 @@ def compress_content(content: str, profile: Profile, compact: bool = False) -> s
         if stripped.startswith("```"):
             in_code_block = not in_code_block
             compressed_lines.append(line)
-            prev_was_blank = False
             continue
 
         # Inside code blocks - check for tool banners
@@ -53,8 +51,14 @@ def compress_content(content: str, profile: Profile, compact: bool = False) -> s
             # Remove Claude Code / tool banners even inside code blocks
             if _is_tool_banner(stripped):
                 continue
-            compressed_lines.append(line)
-            prev_was_blank = False
+            # In compact mode, remove blank lines inside code blocks too
+            if compact and not stripped:
+                continue
+            # In compact mode, collapse whitespace inside code blocks
+            if compact and stripped:
+                compressed_lines.append(" ".join(stripped.split()))
+            else:
+                compressed_lines.append(line)
             continue
 
         # Skip obvious noise patterns
@@ -64,24 +68,21 @@ def compress_content(content: str, profile: Profile, compact: bool = False) -> s
         # Handle blank lines
         if not stripped:
             if compact:
-                # In compact mode, skip all blank lines outside code blocks
+                # In compact mode, skip ALL blank lines (including markdown separators)
                 continue
-            elif prev_was_blank:
-                # In normal mode, skip consecutive blank lines
-                continue
-            prev_was_blank = True
-            compressed_lines.append("")
+            else:
+                # In normal mode, keep one blank line as separator
+                if compressed_lines and compressed_lines[-1] != "":
+                    compressed_lines.append("")
             continue
-
-        prev_was_blank = False
 
         # In compact mode, collapse multiple spaces
         if compact:
-            # Keep header markers and list markers intact
-            if stripped.startswith("#") or stripped.startswith("- ") or stripped.startswith("* "):
+            # Keep markdown structure intact
+            if stripped.startswith("#") or stripped.startswith("- ") or stripped.startswith("* ") or stripped.startswith("```"):
                 compressed_lines.append(line)
             else:
-                # Collapse spaces but keep the line
+                # Collapse all whitespace to single space
                 compressed_lines.append(" ".join(stripped.split()))
         else:
             compressed_lines.append(line)
@@ -92,8 +93,13 @@ def compress_content(content: str, profile: Profile, compact: bool = False) -> s
     # Remove empty code blocks (``` immediately followed by ```)
     import re
     result = re.sub(r'```\s*```', '', result)
-    # Clean up multiple blank lines left behind
-    result = re.sub(r'\n{3,}', '\n\n', result)
+
+    if compact:
+        # In compact mode, remove ALL blank lines
+        result = re.sub(r'\n\s*\n', '\n', result)
+    else:
+        # Clean up multiple blank lines left behind
+        result = re.sub(r'\n{3,}', '\n\n', result)
 
     return result
 
