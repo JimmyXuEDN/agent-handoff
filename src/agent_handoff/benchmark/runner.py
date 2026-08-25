@@ -63,10 +63,14 @@ class BenchmarkRunner:
     Flow:
     1. Read raw_input.md and task.md
     2. Compress raw to get handoff
-    3. Randomize A/B assignment
-    4. Call target LLM for A (raw) and B (handoff)
+    3. Randomize A/B assignment with explicit seed
+    4. Call target LLM for A and B
     5. Call judge LLM for blind evaluation
     6. Save all results
+
+    Security:
+    - API keys never appear in output files
+    - Only environment variable names are recorded
     """
 
     def __init__(
@@ -75,11 +79,17 @@ class BenchmarkRunner:
         target_model: str,
         judge_model: str,
         temperature: float = 0.0,
+        judge_temperature: float = 0.0,
+        random_seed: int | None = None,
     ):
         self.provider = provider
         self.target_model = target_model
         self.judge_model = judge_model
         self.temperature = temperature
+        self.judge_temperature = judge_temperature
+        self.random_seed = random_seed if random_seed is not None else int.from_bytes(
+            __import__('os').urandom(4), 'big'
+        )
 
     def run(self, case_dir: Path, output_dir: Path) -> BenchmarkResult:
         """Run a benchmark experiment.
@@ -99,8 +109,9 @@ class BenchmarkRunner:
         profile = get_profile("chatgpt")
         handoff_input = compress_content(raw_input, profile)
 
-        # Randomize A/B assignment
-        a_is_raw = random.choice([True, False])
+        # Randomize A/B assignment with explicit seed
+        rng = random.Random(self.random_seed)
+        a_is_raw = rng.choice([True, False])
 
         if a_is_raw:
             context_a = raw_input
@@ -163,7 +174,7 @@ Output your evaluation as JSON."""
             system_prompt=JUDGE_SYSTEM_PROMPT,
             user_prompt=judge_input,
             model=self.judge_model,
-            temperature=0.0,
+            temperature=self.judge_temperature,
         )
 
         # Parse judge verdict
@@ -181,6 +192,10 @@ Output your evaluation as JSON."""
             handoff_estimated_tokens=count_tokens_approx(handoff_input),
             provider=self.provider.__class__.__name__,
             temperature=self.temperature,
+            judge_temperature=self.judge_temperature,
+            random_seed=self.random_seed,
+            candidate_a_source="raw" if a_is_raw else "handoff",
+            candidate_b_source="handoff" if a_is_raw else "raw",
         )
 
         # Build result

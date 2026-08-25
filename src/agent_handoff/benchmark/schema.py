@@ -42,6 +42,10 @@ class BenchmarkMetadata(BaseModel):
     handoff_estimated_tokens: int
     provider: str
     temperature: float
+    judge_temperature: float = Field(description="Temperature for judge model")
+    random_seed: int = Field(description="Random seed for reproducibility")
+    candidate_a_source: str = Field(description="Source for candidate A: raw or handoff")
+    candidate_b_source: str = Field(description="Source for candidate B: raw or handoff")
 
 
 class BenchmarkResult(BaseModel):

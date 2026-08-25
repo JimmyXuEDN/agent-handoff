@@ -201,10 +201,12 @@ def evaluate_cmd(
 @app.command("benchmark")
 def benchmark_cmd(
     case: Path = typer.Option(..., "--case", "-c", help="Case directory (containing raw_input.md and task.md)"),
-    target_model: str = typer.Option("gpt-4", "--model", "-m", help="Target LLM model"),
-    judge_model: str = typer.Option("gpt-4", "--judge", "-j", help="Judge LLM model"),
+    target_model: str = typer.Option(..., "--model", "-m", help="Target LLM model (required)"),
+    judge_model: str = typer.Option(..., "--judge", "-j", help="Judge LLM model (required)"),
     output: Optional[Path] = typer.Option(None, "--output", "-o", help="Output directory"),
-    temperature: float = typer.Option(0.0, "--temperature", help="Temperature for generation"),
+    temperature: float = typer.Option(0.0, "--temperature", help="Temperature for target model"),
+    judge_temperature: float = typer.Option(0.0, "--judge-temperature", help="Temperature for judge model"),
+    seed: Optional[int] = typer.Option(None, "--seed", help="Random seed for reproducibility"),
 ) -> None:
     """Run A/B benchmark experiment.
 
@@ -213,15 +215,14 @@ def benchmark_cmd(
     Requires environment variables:
     - OPENAI_API_KEY: API key for LLM calls
     - OPENAI_API_BASE: API endpoint (optional, defaults to api.openai.com)
-    - OPENAI_MODEL: Default model (optional)
 
     Examples:
 
         # Run benchmark on case 01
-        handoff benchmark --case dogfood/benchmark/01-architecture-audit --model gpt-4
+        handoff benchmark --case dogfood/benchmark/01-architecture-audit --model gpt-4 --judge gpt-4
 
-        # Custom judge model
-        handoff benchmark --case dogfood/benchmark/01-architecture-audit --model gpt-4 --judge gpt-3.5-turbo
+        # With custom seed for reproducibility
+        handoff benchmark --case dogfood/benchmark/01-architecture-audit --model gpt-4 --judge gpt-4 --seed 42
     """
     # Validate case directory
     if not case.exists():
@@ -259,6 +260,8 @@ def benchmark_cmd(
         target_model=target_model,
         judge_model=judge_model,
         temperature=temperature,
+        judge_temperature=judge_temperature,
+        random_seed=seed,
     )
 
     try:
