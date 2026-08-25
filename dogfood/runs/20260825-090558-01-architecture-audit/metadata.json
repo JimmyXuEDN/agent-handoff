@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-08-25T09:06:23.422660",
+  "case": "01-architecture-audit",
+  "target_model": "deepseek-chat",
+  "judge_model": "deepseek-chat",
+  "raw_characters": 2526,
+  "handoff_characters": 2526,
+  "raw_estimated_tokens": 418,
+  "handoff_estimated_tokens": 418,
+  "provider": "OpenAIProvider",
+  "temperature": 0.0,
+  "judge_temperature": 0.0,
+  "random_seed": 20260825,
+  "candidate_a_source": "raw",
+  "candidate_b_source": "handoff"
+}
