@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-08-25T10:05:32.285778",
+  "case": "06-claude-cli-real",
+  "target_model": "deepseek-chat",
+  "judge_model": "deepseek-chat",
+  "raw_characters": 11756,
+  "handoff_characters": 10498,
+  "raw_estimated_tokens": 1591,
+  "handoff_estimated_tokens": 1452,
+  "provider": "OpenAIProvider",
+  "temperature": 0.0,
+  "judge_temperature": 0.0,
+  "random_seed": 20260825,
+  "candidate_a_source": "raw",
+  "candidate_b_source": "handoff"
+}

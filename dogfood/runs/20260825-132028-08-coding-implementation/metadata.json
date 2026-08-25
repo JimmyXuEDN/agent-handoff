@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-08-25T13:20:58.072158",
+  "case": "08-coding-implementation",
+  "target_model": "deepseek-chat",
+  "judge_model": "deepseek-chat",
+  "raw_characters": 6405,
+  "handoff_characters": 6405,
+  "raw_estimated_tokens": 854,
+  "handoff_estimated_tokens": 854,
+  "provider": "OpenAIProvider",
+  "temperature": 0.0,
+  "judge_temperature": 0.0,
+  "random_seed": 20260825,
+  "candidate_a_source": "raw",
+  "candidate_b_source": "handoff"
+}

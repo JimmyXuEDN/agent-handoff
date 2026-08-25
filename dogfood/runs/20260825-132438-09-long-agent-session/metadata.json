@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-08-25T13:25:04.169113",
+  "case": "09-long-agent-session",
+  "target_model": "deepseek-chat",
+  "judge_model": "deepseek-chat",
+  "raw_characters": 6444,
+  "handoff_characters": 6444,
+  "raw_estimated_tokens": 952,
+  "handoff_estimated_tokens": 952,
+  "provider": "OpenAIProvider",
+  "temperature": 0.0,
+  "judge_temperature": 0.0,
+  "random_seed": 20260825,
+  "candidate_a_source": "raw",
+  "candidate_b_source": "handoff"
+}

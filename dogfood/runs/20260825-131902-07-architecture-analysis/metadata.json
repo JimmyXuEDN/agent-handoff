@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-08-25T13:19:33.048019",
+  "case": "07-architecture-analysis",
+  "target_model": "deepseek-chat",
+  "judge_model": "deepseek-chat",
+  "raw_characters": 7969,
+  "handoff_characters": 6660,
+  "raw_estimated_tokens": 1019,
+  "handoff_estimated_tokens": 894,
+  "provider": "OpenAIProvider",
+  "temperature": 0.0,
+  "judge_temperature": 0.0,
+  "random_seed": 20260825,
+  "candidate_a_source": "raw",
+  "candidate_b_source": "handoff"
+}
