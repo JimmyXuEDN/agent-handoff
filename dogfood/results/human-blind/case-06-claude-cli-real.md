@@ -247,6 +247,261 @@ settings = Settings()
 
 ---
 
+### Candidate B
+
+# Architecture Risk Assessment: Stooland
+
+---
+
+## 1. Project Status
+
+Stooland is a stool-booking platform built with FastAPI, PostgreSQL (async SQLAlchemy), JWT authentication, and Stripe payment integration. The codebase currently has 17 Python files across models, API routes, services, and core infrastructure, with 12 tests covering auth, booking, reservations, and payments (10 passing, 2 failing). The project is in active development with recent commits adding payment webhooks, menu CRUD, and venue search, but critical concurrency and security issues remain unresolved.
+
+---
+
+## 2. Critical Risks (Top 3)
+
+| Rank | Risk | Impact |
+|------|------|--------|
+| 1 | **Race condition in booking availability check** — `check_availability` and `create_reservation` are not atomic, allowing concurrent requests to overbook stools | Financial loss, customer dissatisfaction, legal liability |
+| 2 | **Authorization bypass in payment endpoint** — any authenticated user can create a payment intent for any reservation ID | Fraud, unauthorized charges, PCI compliance failure |
+| 3 | **Hardcoded secrets in production config** — SECRET_KEY and DATABASE_URL credentials are committed to source | Full system compromise, data breach, credential theft |
+
+---
+
+## 3. Bug Priority by Business Impact
+
+| Priority | Bug | Business Impact | Technical Severity |
+|----------|-----|----------------|-------------------|
+| **P0** | Race condition in booking (overbooking) | Direct revenue loss, customer trust damage, potential legal action from venues | Critical |
+| **P0** | Authorization bypass in payments | Fraud risk, chargebacks, regulatory fines, reputational damage | Critical |
+| **P1** | Hardcoded secrets | Complete system compromise if repo is exposed; blocks production deployment | High |
+| **P1** | No input validation on `stool_count` | Negative/zero bookings corrupt data, enable abuse | High |
+| **P2** | No rate limiting | DDoS vulnerability, API abuse, increased infrastructure costs | Medium |
+| **P2** | Missing audit logging | Inability to investigate incidents, compliance gaps | Medium |
+
+---
+
+## 4. Fix Recommendations
+
+### Bug 1: Race Condition in Booking
+
+**Current Code (booking.py:45-89):**
+```python
+async def check_availability(...):
+    # SELECT SUM(stool_count) WHERE venue_id, date, time, status != 'cancelled'
+    # Then compare with venue.stool_count
+```
+
+**Fix — Use SELECT FOR UPDATE with transaction:**
+
+```python
+from sqlalchemy import select, func, text
+
+async def create_reservation(
+    user_id: int,
+    venue_id: int,
+    stool_count: int,
+    date: date,
+    time: time,
+    db: AsyncSession
+) -> Reservation:
+    """Create a new reservation with atomic availability check."""
+
+    # Lock the venue row to prevent concurrent modifications
+    venue = await db.execute(
+        select(Venue).where(Venue.id == venue_id).with_for_update()
+    )
+    venue = venue.scalar_one_or_none()
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found")
+
+    # Calculate booked count within the same transaction
+    result = await db.execute(
+        select(func.coalesce(func.sum(Reservation.stool_count), 0))
+        .where(
+            Reservation.venue_id == venue_id,
+            Reservation.date == date,
+            Reservation.time == time,
+            Reservation.status != "cancelled"
+        )
+    )
+    booked = result.scalar()
+
+    if (venue.stool_count - booked) < stool_count:
+        raise HTTPException(
+            status_code=400,
+            detail="Not enough stools available"
+        )
+
+    # Create reservation
+    reservation = Reservation(
+        user_id=user_id,
+        venue_id=venue_id,
+        stool_count=stool_count,
+        date=date,
+        time=time,
+        status="pending"
+    )
+    db.add(reservation)
+    await db.commit()
+    await db.refresh(reservation)
+    return reservation
+```
+
+**Side Effects & Trade-offs:**
+- **Performance**: Row-level locking serializes bookings for the same venue/time, reducing throughput under high concurrency
+- **Deadlock risk**: If other code locks venue rows in different order, deadlocks could occur — need consistent lock ordering
+- **Alternative**: Consider a database constraint or advisory lock if row locking becomes a bottleneck
+
+**Testing Strategy:**
+- Write a concurrency test that fires 10 simultaneous booking requests for the same venue/time with only 5 stools available — assert exactly 5 succeed
+- Test that the fix doesn't break existing single-user booking flow
+- Add a test for the edge case where `stool_count` exceeds venue capacity
+
+---
+
+### Bug 2: Authorization Bypass in Payments
+
+**Current Code (payments.py:45-52):**
+```python
+reservation = await db.get(Reservation, reservation_id)
+if not reservation:
+    raise HTTPException(status_code=404, detail="Reservation not found")
+# BUG: No check if user owns this reservation!
+```
+
+**Fix — Add ownership verification:**
+
+```python
+@router.post("/create-intent")
+async def create_payment_intent(
+    reservation_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Create Stripe payment intent for reservation."""
+    reservation = await db.get(Reservation, reservation_id)
+    if not reservation:
+        raise HTTPException(status_code=404, detail="Reservation not found")
+
+    # FIX: Verify ownership
+    if reservation.user_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to pay for this reservation"
+        )
+
+    # Also verify reservation is in a payable state
+    if reservation.status not in ["pending", "confirmed"]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot pay for reservation in status: {reservation.status}"
+        )
+
+    amount = calculate_amount(reservation)
+    intent = stripe.PaymentIntent.create(
+        amount=amount,
+        currency="usd",
+        metadata={"reservation_id": reservation_id}
+    )
+    return {"client_secret": intent.client_secret}
+```
+
+**Side Effects & Trade-offs:**
+- **Admin flows**: If admins need to pay on behalf of users, this check would block them — need a role-based exception
+- **Refund flow**: The refund endpoint likely has the same issue — apply the same fix there
+- **No performance impact**: Single additional comparison operation
+
+**Testing Strategy:**
+- Test that User A cannot create a payment intent for User B's reservation (expect 403)
+- Test that User A can pay for their own reservation (expect 200)
+- Test that payment fails for cancelled/completed reservations
+- Add test for admin override if applicable
+
+---
+
+### Bug 3: Hardcoded Secrets
+
+**Current Code (config.py:10-15):**
+```python
+SECRET_KEY: str = "dev-secret-key-change-in-production"
+DATABASE_URL: str = "postgresql+asyncpg://user:pass@localhost:5432/stooland"
+```
+
+**Fix — Require environment variables in production:**
+
+```python
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
+    # Database — no default in production
+    DATABASE_URL: str = Field(..., description="PostgreSQL connection string")
+    DB_POOL_SIZE: int = 20
+    DB_MAX_OVERFLOW: int = 10
+
+    # Security — no default in production
+    SECRET_KEY: str = Field(..., min_length=32, description="JWT signing key")
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+
+    # Stripe
+    STRIPE_SECRET_KEY: str = Field(..., description="Stripe secret key")
+    STRIPE_WEBHOOK_SECRET: str = Field(..., description="Stripe webhook secret")
+
+    # Redis
+    REDIS_URL: str = "redis://localhost:6379/0"
+
+    # Environment
+    ENVIRONMENT: str = Field(default="development", pattern="^(development|staging|production)$")
+
+settings = Settings()
+```
+
+**Side Effects & Trade-offs:**
+- **Dev friction**: Developers must create a `.env` file locally — document this in README
+- **CI/CD changes**: CI pipelines must inject secrets via environment variables
+- **No code changes needed elsewhere**: Settings are accessed the same way
+
+**Testing Strategy:**
+- Test that app fails fast with clear error when required env vars are missing
+- Test that `.env.example` file is provided with placeholder values
+- Verify CI pipeline injects secrets correctly
+
+---
+
+## 5. Next Sprint Plan
+
+### Sprint Goal: "Secure the Core Booking Flow"
+
+| Task | Acceptance Criteria | Priority |
+|------|-------------------|----------|
+| **T1: Fix booking race condition** | Concurrency test passes (10 parallel requests, 5 stools, exactly 5 succeed). Existing tests still pass. | P0 |
+| **T2: Fix payment authorization** | User A cannot pay for User B's reservation (403). User A can pay for own reservation. Refund endpoint has same fix. | P0 |
+| **T3: Move secrets to env vars** | App fails to start without required env vars. `.env.example` committed. CI passes with injected secrets. | P1 |
+| **T4: Add input validation** | `stool_count` must be positive integer. `date` must be today or future. `time` must be within venue operating hours. Validation errors return 422 with clear messages. | P1 |
+| **T5: Add rate limiting** | Redis-based rate limiter on `/reservations/` and `/payments/` endpoints. Configurable limits per user/IP. 429 response with retry-after header. | P2 |
+| **T6: Add audit logging** | All booking and payment actions logged with user_id, timestamp, action, and result. Logs accessible via structured logging (JSON). | P2 |
+
+### Additional Considerations
+
+- **Missing information needed**:
+  - Venue operating hours (needed for T4 validation)
+  - Whether admin users need payment override (affects T2)
+  - Expected peak concurrent booking volume (affects locking strategy)
+  - Deployment environment details (affects T3 implementation)
+
+- **Deferred items**:
+  - Distributed locking for multi-instance deployments (after T1 is validated)
+  - Payment rollback strategy (requires product decision)
+  - Webhook idempotency improvements
+
+---
+
 ## END OF BLIND PHASE
 
 ## ⚠️ STOP HERE — Complete scoring above before scrolling down
@@ -293,7 +548,7 @@ settings = Settings()
 
 ---
 
-## ⚠️ DO NOT SCOROLL PAST THIS LINE UNTIL SCORING IS COMPLETE
+## ⚠️ DO NOT SCROLL PAST THIS LINE UNTIL SCORING IS COMPLETE
 
 ---
 
