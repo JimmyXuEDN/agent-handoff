@@ -12,6 +12,8 @@ from agent_handoff import __version__
 from agent_handoff.compressor import compress_content, count_tokens_approx
 from agent_handoff.config import TARGET_NAMES, get_profile
 from agent_handoff.evaluator import evaluate, generate_report
+from agent_handoff.benchmark.runner import BenchmarkRunner
+from agent_handoff.provider.openai import OpenAIProvider
 
 app = typer.Typer(
     name="handoff",
@@ -194,6 +196,93 @@ def evaluate_cmd(
     table.add_row("Compression", f"{result.compression_ratio:.1%}")
     table.add_row("Verdict", result.verdict)
     console.print(table)
+
+
+@app.command("benchmark")
+def benchmark_cmd(
+    case: Path = typer.Option(..., "--case", "-c", help="Case directory (containing raw_input.md and task.md)"),
+    target_model: str = typer.Option("gpt-4", "--model", "-m", help="Target LLM model"),
+    judge_model: str = typer.Option("gpt-4", "--judge", "-j", help="Judge LLM model"),
+    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Output directory"),
+    temperature: float = typer.Option(0.0, "--temperature", help="Temperature for generation"),
+) -> None:
+    """Run A/B benchmark experiment.
+
+    Compares raw context vs handoff context on the same task using LLM judges.
+
+    Requires environment variables:
+    - OPENAI_API_KEY: API key for LLM calls
+    - OPENAI_API_BASE: API endpoint (optional, defaults to api.openai.com)
+    - OPENAI_MODEL: Default model (optional)
+
+    Examples:
+
+        # Run benchmark on case 01
+        handoff benchmark --case dogfood/benchmark/01-architecture-audit --model gpt-4
+
+        # Custom judge model
+        handoff benchmark --case dogfood/benchmark/01-architecture-audit --model gpt-4 --judge gpt-3.5-turbo
+    """
+    # Validate case directory
+    if not case.exists():
+        console.print(f"[red]Error:[/red] Case directory not found: {case}")
+        raise typer.Exit(1)
+
+    if not (case / "raw_input.md").exists():
+        console.print(f"[red]Error:[/red] raw_input.md not found in {case}")
+        raise typer.Exit(1)
+
+    if not (case / "task.md").exists():
+        console.print(f"[red]Error:[/red] task.md not found in {case}")
+        raise typer.Exit(1)
+
+    # Initialize provider
+    provider = OpenAIProvider()
+    if not provider.validate():
+        console.print("[red]Error:[/red] OPENAI_API_KEY not set")
+        console.print("Set it with: export OPENAI_API_KEY=your-key")
+        raise typer.Exit(1)
+
+    # Determine output directory
+    if output is None:
+        from datetime import datetime
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        output = Path(f"dogfood/runs/{timestamp}-{case.name}")
+
+    # Run benchmark
+    console.print(f"[bold]Running benchmark:[/bold] {case.name}")
+    console.print(f"Target: {target_model} | Judge: {judge_model}")
+    console.print()
+
+    runner = BenchmarkRunner(
+        provider=provider,
+        target_model=target_model,
+        judge_model=judge_model,
+        temperature=temperature,
+    )
+
+    try:
+        result = runner.run(case, output)
+    except Exception as e:
+        console.print(f"[red]Error:[/red] {e}")
+        raise typer.Exit(1)
+
+    # Show summary
+    v = result.verdict
+    m = result.metadata
+
+    table = Table(title="Benchmark Result", show_header=False)
+    table.add_column("Metric", style="cyan")
+    table.add_column("Value", style="green")
+    table.add_row("Case", m.case)
+    table.add_row("Raw Tokens", f"{m.raw_estimated_tokens:,}")
+    table.add_row("Handoff Tokens", f"{m.handoff_estimated_tokens:,}")
+    table.add_row("Delta", f"{m.handoff_estimated_tokens - m.raw_estimated_tokens:+,}")
+    table.add_row("Preferred", v.preferred)
+    table.add_row("Overall", v.overall)
+    console.print(table)
+
+    console.print(f"\nResults saved to: [bold]{output}[/bold]")
 
 
 if __name__ == "__main__":
