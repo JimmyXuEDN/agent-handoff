@@ -35,6 +35,10 @@ dev = [
     "ruff>=0.4.0",
     "mypy>=1.10.0",
 ]
+# Measurement infrastructure: exact token counting for experiment metadata.
+measurement = [
+    "tiktoken>=0.7.0",
+]
 
 [project.scripts]
 handoff = "agent_handoff.cli:app"

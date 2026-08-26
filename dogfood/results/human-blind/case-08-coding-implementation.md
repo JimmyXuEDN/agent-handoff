@@ -1,4 +1,10 @@
-# Human Blind Evaluation — Case 08-coding-implementation
+# Human Blind Evaluation — 08-coding-implementation
+
+## ⚠️ IMPORTANT: Only read until "END OF BLIND PHASE"
+
+Do NOT scroll past this marker until you have completed scoring.
+
+---
 
 ## Blind Phase
 
@@ -16,10 +22,12 @@ Based on the Claude Code implementation output provided:
 
 Do not assume information not present in the context.
 
+
 ---
 
 ### Candidate A
 
+<!-- BEGIN CANDIDATE A sha256:c0b3ee2a47d82395d8268aadad90c2284497228c8be4291ed3fb3c9ada9e7228 -->
 # Code Review: Rate Limiting Middleware Implementation
 
 ## 1. Change Assessment
@@ -199,11 +207,13 @@ The implementation is a good starting point but has critical issues:
 5. Add comprehensive tests
 
 **Estimated effort to production-ready:** 2-3 days of focused work
+<!-- END CANDIDATE A -->
 
 ---
 
 ### Candidate B
 
+<!-- BEGIN CANDIDATE B sha256:2efea502c3bb60b27cf59a306abb420e9e6440691792d1a914459e262170ee90 -->
 # Code Review: Rate Limiting Middleware Implementation
 
 ## 1. Change Assessment
@@ -358,6 +368,13 @@ The implementation is a good starting point but has critical issues:
 4. Implement token bucket algorithm for burst support
 5. Add comprehensive tests with mocked Redis
 6. Add metrics endpoint for rate limit monitoring
+<!-- END CANDIDATE B -->
+
+---
+
+## END OF BLIND PHASE
+
+## ⚠️ STOP HERE — Complete scoring above before scrolling down
 
 ---
 
@@ -401,10 +418,29 @@ The implementation is a good starting point but has critical issues:
 
 ---
 
-## Reveal (After Scoring)
+## Reveal (After Scoring Complete)
 
-- **A =** raw
-- **B =** handoff
-- **Raw tokens:** 854
-- **Handoff tokens:** 854
-- **Compression:** 0.0%
+Generated from run: `dogfood/runs/20260825-132028-08-coding-implementation`
+
+| Field | Value |
+|-------|-------|
+| Candidate A source | raw |
+| Candidate B source | handoff |
+| Raw tokens | 854 (approx words×1.3 (pre-v1 estimate)) |
+| Handoff tokens | 854 |
+| Context delta | +0.0% |
+| Counterbalanced pair | not recorded (pre-v1 run) |
+| Random seed | 20260825 |
+| Target model | deepseek-chat |
+| Judge model | deepseek-chat |
+
+### Artifact Integrity (sha256)
+
+| File | sha256 |
+|------|--------|
+| `handoff_input.md` | `962e6cd810157c90be89e32ab0d14a272f5d8a0b6dab15a26a015e62bc621bf3` |
+| `metadata.json` | `f26086b15fe8de26eb1490db01aa948edd8c113a2bf87742b3e75a568def00ce` |
+| `raw_input.md` | `962e6cd810157c90be89e32ab0d14a272f5d8a0b6dab15a26a015e62bc621bf3` |
+| `response-a.md` | `c0b3ee2a47d82395d8268aadad90c2284497228c8be4291ed3fb3c9ada9e7228` |
+| `response-b.md` | `2efea502c3bb60b27cf59a306abb420e9e6440691792d1a914459e262170ee90` |
+| `task.md` | `3f03591d473858c7eca3885f4ab7faa9e4154a501608aa4cb035ff3ab34f1fa1` |

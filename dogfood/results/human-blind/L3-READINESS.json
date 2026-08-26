@@ -1,0 +1,116 @@
+{
+  "generated_at": "2026-08-26T10:55:10.722533+00:00",
+  "execution_ready": true,
+  "cases": {
+    "case-01-architecture-audit": {
+      "material_failures": [],
+      "v1_compliant": false,
+      "v1_missing_fields": [
+        "run_id",
+        "source_artifact_hash",
+        "raw_hash",
+        "handoff_hash",
+        "response_a_hash",
+        "response_b_hash",
+        "compressor_version",
+        "compression_profile",
+        "compression_mode",
+        "prompt_version",
+        "evaluator_version",
+        "tokenizer",
+        "pair_id",
+        "pair_index"
+      ]
+    },
+    "case-06-claude-cli-real": {
+      "material_failures": [],
+      "v1_compliant": false,
+      "v1_missing_fields": [
+        "run_id",
+        "source_artifact_hash",
+        "raw_hash",
+        "handoff_hash",
+        "response_a_hash",
+        "response_b_hash",
+        "compressor_version",
+        "compression_profile",
+        "compression_mode",
+        "prompt_version",
+        "evaluator_version",
+        "tokenizer",
+        "pair_id",
+        "pair_index"
+      ]
+    },
+    "case-07-architecture-analysis": {
+      "material_failures": [],
+      "v1_compliant": false,
+      "v1_missing_fields": [
+        "run_id",
+        "source_artifact_hash",
+        "raw_hash",
+        "handoff_hash",
+        "response_a_hash",
+        "response_b_hash",
+        "compressor_version",
+        "compression_profile",
+        "compression_mode",
+        "prompt_version",
+        "evaluator_version",
+        "tokenizer",
+        "pair_id",
+        "pair_index"
+      ]
+    },
+    "case-08-coding-implementation": {
+      "material_failures": [],
+      "v1_compliant": false,
+      "v1_missing_fields": [
+        "run_id",
+        "source_artifact_hash",
+        "raw_hash",
+        "handoff_hash",
+        "response_a_hash",
+        "response_b_hash",
+        "compressor_version",
+        "compression_profile",
+        "compression_mode",
+        "prompt_version",
+        "evaluator_version",
+        "tokenizer",
+        "pair_id",
+        "pair_index"
+      ]
+    },
+    "case-09-long-agent-session": {
+      "material_failures": [],
+      "v1_compliant": false,
+      "v1_missing_fields": [
+        "run_id",
+        "source_artifact_hash",
+        "raw_hash",
+        "handoff_hash",
+        "response_a_hash",
+        "response_b_hash",
+        "compressor_version",
+        "compression_profile",
+        "compression_mode",
+        "prompt_version",
+        "evaluator_version",
+        "tokenizer",
+        "pair_id",
+        "pair_index"
+      ]
+    },
+    "case-06-claude-cli-real--20260826-171748-06-claude-cli-real-21d56c": {
+      "material_failures": [],
+      "v1_compliant": true,
+      "v1_missing_fields": []
+    },
+    "case-06-claude-cli-real--20260826-172754-06-claude-cli-real-f09d2f": {
+      "material_failures": [],
+      "v1_compliant": true,
+      "v1_missing_fields": []
+    }
+  }
+}

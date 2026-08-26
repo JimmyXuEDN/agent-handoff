@@ -1,4 +1,10 @@
-# Human Blind Evaluation — Case 09-long-agent-session
+# Human Blind Evaluation — 09-long-agent-session
+
+## ⚠️ IMPORTANT: Only read until "END OF BLIND PHASE"
+
+Do NOT scroll past this marker until you have completed scoring.
+
+---
 
 ## Blind Phase
 
@@ -16,10 +22,12 @@ Based on the Claude Code investigation session provided:
 
 Do not assume information not present in the context.
 
+
 ---
 
 ### Candidate A
 
+<!-- BEGIN CANDIDATE A sha256:1ff124129b4113abf6b8c6e42f8f83fde73589e5428d2282bcfdd24d5ea49474 -->
 Based on the investigation session provided, here is my review:
 
 ---
@@ -115,11 +123,13 @@ The investigation correctly identified the N+1 issue and the missing index, but 
 - Add performance tests to prevent regression
 
 The issue is urgent and should be fixed in the current sprint.
+<!-- END CANDIDATE A -->
 
 ---
 
 ### Candidate B
 
+<!-- BEGIN CANDIDATE B sha256:dece1b245974353154a480cac63cdb1df618ba63135e0c42a89ab75246c74fc2 -->
 Based on the investigation session provided, here is my review:
 
 ---
@@ -211,6 +221,13 @@ The N+1 query issue is real and correctly identified. The call chain `create_res
    - Add a code review checklist item: "Check for N+1 query patterns in service functions"
    - Add a CI check that flags queries without proper indexes
    - Document the expected query SLA (e.g., < 5ms for availability checks)
+<!-- END CANDIDATE B -->
+
+---
+
+## END OF BLIND PHASE
+
+## ⚠️ STOP HERE — Complete scoring above before scrolling down
 
 ---
 
@@ -254,10 +271,29 @@ The N+1 query issue is real and correctly identified. The call chain `create_res
 
 ---
 
-## Reveal (After Scoring)
+## Reveal (After Scoring Complete)
 
-- **A =** raw
-- **B =** handoff
-- **Raw tokens:** 952
-- **Handoff tokens:** 952
-- **Compression:** 0.0%
+Generated from run: `dogfood/runs/20260825-132438-09-long-agent-session`
+
+| Field | Value |
+|-------|-------|
+| Candidate A source | raw |
+| Candidate B source | handoff |
+| Raw tokens | 952 (approx words×1.3 (pre-v1 estimate)) |
+| Handoff tokens | 952 |
+| Context delta | +0.0% |
+| Counterbalanced pair | not recorded (pre-v1 run) |
+| Random seed | 20260825 |
+| Target model | deepseek-chat |
+| Judge model | deepseek-chat |
+
+### Artifact Integrity (sha256)
+
+| File | sha256 |
+|------|--------|
+| `handoff_input.md` | `e7d4619ded8b3061160b2f375310c2191506a008dbc2f1b228a012236461bdf9` |
+| `metadata.json` | `cc1711ec704895e266587254db01669dbd5c08203a24601beef88d2a95d4ef23` |
+| `raw_input.md` | `e7d4619ded8b3061160b2f375310c2191506a008dbc2f1b228a012236461bdf9` |
+| `response-a.md` | `1ff124129b4113abf6b8c6e42f8f83fde73589e5428d2282bcfdd24d5ea49474` |
+| `response-b.md` | `dece1b245974353154a480cac63cdb1df618ba63135e0c42a89ab75246c74fc2` |
+| `task.md` | `ec947c89eccd584a62022c46fe3f9f41f7798812e14ca92719e0009fe9eb06d6` |

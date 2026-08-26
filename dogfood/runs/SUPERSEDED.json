@@ -1,0 +1,20 @@
+{
+  "record_updated": "2026-08-26",
+  "note": "Append-only exclusion list. Superseded run directories stay on disk untouched; builder and readiness checker MUST skip them.",
+  "superseded": [
+    {
+      "run_dir": "20260826-170737-06-claude-cli-real",
+      "pair_id": "expA-case06",
+      "pair_index": 0,
+      "date": "2026-08-26",
+      "reason": "Assignment-derivation defect: base bit came from each run's own seed, so opposite assignments within a counterbalanced pair were not guaranteed. Result: A=handoff, same as its pair sibling - pair invalid for Experiment A. Fixed in runner by deriving the base bit from hash(pair_id)."
+    },
+    {
+      "run_dir": "20260826-170949-06-claude-cli-real",
+      "pair_id": "expA-case06",
+      "pair_index": 1,
+      "date": "2026-08-26",
+      "reason": "Same defect as 20260826-170737; its pair sibling also drew A=handoff, so the pair was not counterbalanced."
+    }
+  ]
+}

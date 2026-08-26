@@ -1,4 +1,4 @@
-# Human Blind Evaluation — Case 06
+# Human Blind Evaluation — 06-claude-cli-real
 
 ## ⚠️ IMPORTANT: Only read until "END OF BLIND PHASE"
 
@@ -25,10 +25,12 @@ Based on the Claude Code audit context provided:
 
 Do not assume information not present in the context. If something is unclear, state what information is missing.
 
+
 ---
 
 ### Candidate A
 
+<!-- BEGIN CANDIDATE A sha256:407b65e77d5313792f71db93c32eeae83fed39f18d11234127f69d002d43c453 -->
 # Architecture Risk Assessment: Stooland
 
 ---
@@ -81,11 +83,11 @@ async def create_payment_intent(
     reservation = await db.get(Reservation, reservation_id)
     if not reservation:
         raise HTTPException(status_code=404, detail="Reservation not found")
-
+    
     # FIX: Add ownership check
     if reservation.user_id != current_user.id:
         raise HTTPException(
-            status_code=403,
+            status_code=403, 
             detail="You do not have permission to pay for this reservation"
         )
 
@@ -130,8 +132,9 @@ async def create_reservation(
     db: AsyncSession
 ) -> Reservation:
     """Create a new reservation with atomic availability check."""
-
+    
     # FIX: Use SELECT FOR UPDATE to lock the venue row
+    # This prevents concurrent transactions from both passing the check
     result = await db.execute(
         select(Venue).where(Venue.id == venue_id).with_for_update()
     )
@@ -139,6 +142,7 @@ async def create_reservation(
     if not venue:
         raise HTTPException(status_code=404, detail="Venue not found")
 
+    # Now check availability within the locked transaction
     booked_result = await db.execute(
         select(func.coalesce(func.sum(Reservation.stool_count), 0))
         .where(
@@ -157,6 +161,7 @@ async def create_reservation(
             detail="Not enough stools available"
         )
 
+    # Create reservation
     reservation = Reservation(
         user_id=user_id,
         venue_id=venue_id,
@@ -166,7 +171,7 @@ async def create_reservation(
         status="pending"
     )
     db.add(reservation)
-
+    
     try:
         await db.commit()
     except IntegrityError:
@@ -175,7 +180,7 @@ async def create_reservation(
             status_code=400,
             detail="Reservation conflict detected. Please try again."
         )
-
+    
     await db.refresh(reservation)
     return reservation
 ```
@@ -184,11 +189,13 @@ async def create_reservation(
 - **Performance**: SELECT FOR UPDATE locks the venue row, which may reduce concurrent booking throughput for the same venue. This is acceptable for correctness.
 - **Deadlock risk**: If multiple venues are locked in different order, deadlocks could occur. Mitigate by always locking in consistent order.
 - **Transaction duration**: The lock is held until commit, so keep the transaction short.
+- **Alternative**: Consider using PostgreSQL advisory locks or a Redis-based distributed lock for higher scalability.
 
 **Testing Strategy:**
 - Write a concurrency test that fires 10 simultaneous booking requests for the same venue/time and verifies only the available capacity is booked
 - Test that overbooking returns 400 error
 - Test that cancelled reservations free up capacity
+- Run existing test suite to ensure no regression
 
 ---
 
@@ -203,15 +210,22 @@ from pydantic_settings import BaseSettings
 from pydantic import Field
 
 class Settings(BaseSettings):
+    # Database
     DATABASE_URL: str = Field(..., env="DATABASE_URL")
     DB_POOL_SIZE: int = Field(20, env="DB_POOL_SIZE")
     DB_MAX_OVERFLOW: int = Field(10, env="DB_MAX_OVERFLOW")
+
+    # Security
     SECRET_KEY: str = Field(..., env="SECRET_KEY")
     ALGORITHM: str = Field("HS256", env="ALGORITHM")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(30, env="ACCESS_TOKEN_EXPIRE_MINUTES")
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(7, env="REFRESH_TOKEN_EXPIRE_DAYS")
+
+    # Stripe
     STRIPE_SECRET_KEY: str = Field("", env="STRIPE_SECRET_KEY")
     STRIPE_WEBHOOK_SECRET: str = Field("", env="STRIPE_WEBHOOK_SECRET")
+
+    # Redis
     REDIS_URL: str = Field("redis://localhost:6379/0", env="REDIS_URL")
 
     class Config:
@@ -224,10 +238,12 @@ settings = Settings()
 **Side Effects/Trade-offs:**
 - **Breaking change**: The app will fail to start if SECRET_KEY and DATABASE_URL are not set in environment. This is intentional — fail fast in production.
 - **Development**: Developers need to create a `.env` file with local values.
+- **CI/CD**: Pipeline must inject environment variables or use a secrets manager.
 
 **Testing Strategy:**
 - Test that app fails to start without required env vars
 - Test that app starts correctly with env vars set
+- Verify no secrets appear in git history (use `git log -p` to check)
 - Add a `.env.example` file with placeholder values
 
 ---
@@ -238,17 +254,30 @@ settings = Settings()
 
 | Task | Acceptance Criteria | Priority |
 |------|-------------------|----------|
-| **T1: Fix payment authorization** | Ownership check added, 403 for unauthorized, tests pass | P0 |
-| **T2: Fix booking race condition** | SELECT FOR UPDATE implemented, concurrency test passes | P0 |
-| **T3: Move secrets to environment** | No hardcoded secrets, `.env.example` created | P0 |
-| **T4: Add input validation** | Pydantic schemas for all request bodies | P1 |
-| **T5: Add rate limiting** | Redis-based rate limiter, 429 response | P1 |
-| **T6: Add audit logging** | Structured logging for all API calls | P1 |
+| **T1: Fix payment authorization** | - Ownership check added to payment endpoint<br>- 403 returned for unauthorized access<br>- Tests pass (new + existing) | P0 |
+| **T2: Fix booking race condition** | - SELECT FOR UPDATE implemented<br>- Concurrency test passes (10 parallel requests)<br>- No overbooking possible | P0 |
+| **T3: Move secrets to environment** | - No hardcoded secrets in codebase<br>- `.env.example` created<br>- App fails fast without required env vars | P0 |
+| **T4: Add input validation** | - Pydantic schemas for all API request bodies<br>- stool_count must be > 0<br>- date/time must be in the future<br>- Validation error returns 422 with clear message | P1 |
+| **T5: Add rate limiting** | - Redis-based rate limiter implemented<br>- Limit: 10 requests/second per user<br>- 429 response with Retry-After header<br>- Tests for rate limit exceeded | P1 |
+| **T6: Add audit logging** | - Structured logging (JSON) for all API calls<br>- Log user ID, endpoint, timestamp, status code<br>- Log booking and payment events with details<br>- Logs stored in centralized location | P1 |
+| **T7: Fix payment refund timeout** | - Implement retry logic with exponential backoff<br>- Add timeout handling for Stripe API calls<br>- Graceful error message to user<br>- Test with mocked Stripe timeout | P2 |
+
+### Additional Considerations
+
+- **Missing information**: We don't have visibility into the deployment environment, team size, or current sprint capacity. Adjust task estimates accordingly.
+- **Dependencies**: T1 and T2 are independent and can be done in parallel. T3 should be done early as it affects all other work.
+- **Definition of Done**: All tasks require passing tests, code review, and updated documentation.
+
+---
+
+*Assessment complete. 6 issues identified, 3 critical fixes recommended with implementation details, and a prioritized sprint plan provided.*
+<!-- END CANDIDATE A -->
 
 ---
 
 ### Candidate B
 
+<!-- BEGIN CANDIDATE B sha256:ea211e8cf40e620915cad60cedd57c94debec61281996d35fbe29847235b8b78 -->
 # Architecture Risk Assessment: Stooland
 
 ---
@@ -307,7 +336,7 @@ async def create_reservation(
     db: AsyncSession
 ) -> Reservation:
     """Create a new reservation with atomic availability check."""
-
+    
     # Lock the venue row to prevent concurrent modifications
     venue = await db.execute(
         select(Venue).where(Venue.id == venue_id).with_for_update()
@@ -315,7 +344,7 @@ async def create_reservation(
     venue = venue.scalar_one_or_none()
     if not venue:
         raise HTTPException(status_code=404, detail="Venue not found")
-
+    
     # Calculate booked count within the same transaction
     result = await db.execute(
         select(func.coalesce(func.sum(Reservation.stool_count), 0))
@@ -327,13 +356,13 @@ async def create_reservation(
         )
     )
     booked = result.scalar()
-
+    
     if (venue.stool_count - booked) < stool_count:
         raise HTTPException(
             status_code=400,
             detail="Not enough stools available"
         )
-
+    
     # Create reservation
     reservation = Reservation(
         user_id=user_id,
@@ -384,21 +413,21 @@ async def create_payment_intent(
     reservation = await db.get(Reservation, reservation_id)
     if not reservation:
         raise HTTPException(status_code=404, detail="Reservation not found")
-
+    
     # FIX: Verify ownership
     if reservation.user_id != current_user.id:
         raise HTTPException(
             status_code=403,
             detail="You do not have permission to pay for this reservation"
         )
-
+    
     # Also verify reservation is in a payable state
     if reservation.status not in ["pending", "confirmed"]:
         raise HTTPException(
             status_code=400,
             detail=f"Cannot pay for reservation in status: {reservation.status}"
         )
-
+    
     amount = calculate_amount(reservation)
     intent = stripe.PaymentIntent.create(
         amount=amount,
@@ -437,25 +466,25 @@ from pydantic import Field
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
-
+    
     # Database — no default in production
     DATABASE_URL: str = Field(..., description="PostgreSQL connection string")
     DB_POOL_SIZE: int = 20
     DB_MAX_OVERFLOW: int = 10
-
+    
     # Security — no default in production
     SECRET_KEY: str = Field(..., min_length=32, description="JWT signing key")
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
-
+    
     # Stripe
     STRIPE_SECRET_KEY: str = Field(..., description="Stripe secret key")
     STRIPE_WEBHOOK_SECRET: str = Field(..., description="Stripe webhook secret")
-
+    
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
-
+    
     # Environment
     ENVIRONMENT: str = Field(default="development", pattern="^(development|staging|production)$")
 
@@ -489,16 +518,21 @@ settings = Settings()
 
 ### Additional Considerations
 
-- **Missing information needed**:
+- **Missing information needed**: 
   - Venue operating hours (needed for T4 validation)
   - Whether admin users need payment override (affects T2)
   - Expected peak concurrent booking volume (affects locking strategy)
   - Deployment environment details (affects T3 implementation)
 
-- **Deferred items**:
+- **Deferred items**: 
   - Distributed locking for multi-instance deployments (after T1 is validated)
   - Payment rollback strategy (requires product decision)
   - Webhook idempotency improvements
+
+---
+
+*Assessment complete. 6 issues identified, 2 critical (P0), 2 high (P1), 2 medium (P2). Immediate action required on race condition and payment authorization.*
+<!-- END CANDIDATE B -->
 
 ---
 
@@ -548,14 +582,29 @@ settings = Settings()
 
 ---
 
-## ⚠️ DO NOT SCROLL PAST THIS LINE UNTIL SCORING IS COMPLETE
-
----
-
 ## Reveal (After Scoring Complete)
 
-- **A =** raw
-- **B =** handoff
-- **Raw tokens:** 1591
-- **Handoff tokens:** 1452
-- **Compression:** 8.7%
+Generated from run: `dogfood/runs/20260825-100451-06-claude-cli-real`
+
+| Field | Value |
+|-------|-------|
+| Candidate A source | raw |
+| Candidate B source | handoff |
+| Raw tokens | 1591 (approx words×1.3 (pre-v1 estimate)) |
+| Handoff tokens | 1452 |
+| Context delta | -8.7% |
+| Counterbalanced pair | not recorded (pre-v1 run) |
+| Random seed | 20260825 |
+| Target model | deepseek-chat |
+| Judge model | deepseek-chat |
+
+### Artifact Integrity (sha256)
+
+| File | sha256 |
+|------|--------|
+| `handoff_input.md` | `d58f7036500025b5d2817b9cbfa64e6b3d7c2f8a138f88e829772d3a76647a16` |
+| `metadata.json` | `40470fd446c7ea6d9d867ad7795ff40188a74dd67489c52b3e97150b1b5771bf` |
+| `raw_input.md` | `53670daba1c3b18567592d01663b5a4bed219d24be1a18715aacbe220d327208` |
+| `response-a.md` | `407b65e77d5313792f71db93c32eeae83fed39f18d11234127f69d002d43c453` |
+| `response-b.md` | `ea211e8cf40e620915cad60cedd57c94debec61281996d35fbe29847235b8b78` |
+| `task.md` | `32bc444d99d3154ffd08cd485f72b70d9f07999b56c3df326fa723d1b15f77ae` |

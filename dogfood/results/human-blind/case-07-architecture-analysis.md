@@ -1,4 +1,10 @@
-# Human Blind Evaluation — Case 07-architecture-analysis
+# Human Blind Evaluation — 07-architecture-analysis
+
+## ⚠️ IMPORTANT: Only read until "END OF BLIND PHASE"
+
+Do NOT scroll past this marker until you have completed scoring.
+
+---
 
 ## Blind Phase
 
@@ -16,10 +22,12 @@ Based on the Claude Code architecture analysis provided:
 
 Do not assume information not present in the context.
 
+
 ---
 
 ### Candidate A
 
+<!-- BEGIN CANDIDATE A sha256:9d84afe5928e7124b30fa335ccd877b54da8c85152fdd75004a3564cbd3226cb -->
 Based on the provided architecture analysis, here is the Payment Service Architecture Review:
 
 ---
@@ -119,11 +127,13 @@ Based on the provided architecture analysis, here is the Payment Service Archite
 ---
 
 **Bottom Line:** The architecture is a good starting point, but it is not safe for production. The top three fixes (idempotency, atomic ledger, webhook dedup) must be implemented before any real money flows through the system.
+<!-- END CANDIDATE A -->
 
 ---
 
 ### Candidate B
 
+<!-- BEGIN CANDIDATE B sha256:977aa5903b979df41dfa06b842cc349dd7ca1de8e539c1d3026f345a3b210aa3 -->
 Based on the provided architecture analysis, here is the Payment Service Architecture Review:
 
 ---
@@ -210,6 +220,13 @@ Based on the provided architecture analysis, here is the Payment Service Archite
 ---
 
 **Note:** The remediation plan prioritizes fixes that prevent immediate financial loss and data corruption over those that improve observability or developer experience. This aligns with the business impact of each issue.
+<!-- END CANDIDATE B -->
+
+---
+
+## END OF BLIND PHASE
+
+## ⚠️ STOP HERE — Complete scoring above before scrolling down
 
 ---
 
@@ -253,10 +270,29 @@ Based on the provided architecture analysis, here is the Payment Service Archite
 
 ---
 
-## Reveal (After Scoring)
+## Reveal (After Scoring Complete)
 
-- **A =** raw
-- **B =** handoff
-- **Raw tokens:** 1019
-- **Handoff tokens:** 894
-- **Compression:** 12.3%
+Generated from run: `dogfood/runs/20260825-131902-07-architecture-analysis`
+
+| Field | Value |
+|-------|-------|
+| Candidate A source | raw |
+| Candidate B source | handoff |
+| Raw tokens | 1019 (approx words×1.3 (pre-v1 estimate)) |
+| Handoff tokens | 894 |
+| Context delta | -12.3% |
+| Counterbalanced pair | not recorded (pre-v1 run) |
+| Random seed | 20260825 |
+| Target model | deepseek-chat |
+| Judge model | deepseek-chat |
+
+### Artifact Integrity (sha256)
+
+| File | sha256 |
+|------|--------|
+| `handoff_input.md` | `209e1f4b9351abd7ff3fa6c89d0daae0f7c87cd27adae6ba3693d38094a06352` |
+| `metadata.json` | `fea6254624bc4e0cd368caad1a69f7c6efa67b905f30ec6ed7f0563a943ef894` |
+| `raw_input.md` | `6704c279cd5004ddf92d86a209926e4af6603abb569ce6fee5d1f41e81178e76` |
+| `response-a.md` | `9d84afe5928e7124b30fa335ccd877b54da8c85152fdd75004a3564cbd3226cb` |
+| `response-b.md` | `977aa5903b979df41dfa06b842cc349dd7ca1de8e539c1d3026f345a3b210aa3` |
+| `task.md` | `3c817d40f1bcbef13e38e99bc7108b5c882c3504456b1a8e04951000644673a5` |

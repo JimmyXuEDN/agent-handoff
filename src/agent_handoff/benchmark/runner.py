@@ -1,21 +1,30 @@
 """Benchmark runner for A/B testing."""
 
+import hashlib
 import json
-import random
+import os
 import re
 from datetime import datetime
 from pathlib import Path
 
+from agent_handoff.benchmark.provenance import (
+    compressor_version,
+    evaluator_version,
+    new_run_id,
+    prompt_version,
+    source_artifact_hash,
+    text_sha256,
+)
 from agent_handoff.benchmark.schema import (
     BenchmarkMetadata,
     BenchmarkResult,
     JudgeScores,
     JudgeVerdict,
 )
-from agent_handoff.compressor import compress_content, count_tokens_approx
+from agent_handoff.compressor import compress_content
 from agent_handoff.config import get_profile
 from agent_handoff.provider.base import LLMProvider
-
+from agent_handoff.tokenizer import count_tokens, tokenizer_label
 
 # Judge prompt template
 JUDGE_SYSTEM_PROMPT = """You are an impartial evaluator comparing two candidates (A and B) who received different context but were given the same task.
@@ -57,16 +66,26 @@ Output format (strict JSON):
 }"""
 
 
+def pair_base_bit(pair_id: str) -> bool:
+    """Deterministic base bit for a counterbalanced pair.
+
+    Derived from pair_id so every run of the pair shares it; odd pair_index
+    flips the result, guaranteeing opposite assignments within a pair.
+    """
+    return int(hashlib.sha256(pair_id.encode("utf-8")).hexdigest()[0], 16) % 2 == 1
+
+
 class BenchmarkRunner:
     """Run A/B benchmark experiments.
 
     Flow:
     1. Read raw_input.md and task.md
-    2. Compress raw to get handoff
-    3. Randomize A/B assignment with explicit seed
+    2. Compress raw to get handoff (profile and mode are explicit parameters)
+    3. Derive A/B assignment from a per-run unique seed, flipped by
+       ``pair_index`` so that runs sharing a ``pair_id`` are counterbalanced
     4. Call target LLM for A and B
     5. Call judge LLM for blind evaluation
-    6. Save all results
+    6. Save all results with contract-v1 metadata (hashes + provenance)
 
     Security:
     - API keys never appear in output files
@@ -81,15 +100,25 @@ class BenchmarkRunner:
         temperature: float = 0.0,
         judge_temperature: float = 0.0,
         random_seed: int | None = None,
+        pair_id: str | None = None,
+        pair_index: int = 0,
+        compression_profile: str = "generic",
+        compact: bool = False,
     ):
         self.provider = provider
         self.target_model = target_model
         self.judge_model = judge_model
         self.temperature = temperature
         self.judge_temperature = judge_temperature
+        # Per-run unique seed by default; an explicit seed is honored only for
+        # reproducibility debugging and is always recorded in metadata.
         self.random_seed = random_seed if random_seed is not None else int.from_bytes(
-            __import__('os').urandom(4), 'big'
+            os.urandom(4), 'big'
         )
+        self.pair_id = pair_id if pair_id is not None else f"auto-{self.random_seed}"
+        self.pair_index = pair_index
+        self.compression_profile = compression_profile
+        self.compact = compact
 
     def run(self, case_dir: Path, output_dir: Path) -> BenchmarkResult:
         """Run a benchmark experiment.
@@ -105,13 +134,17 @@ class BenchmarkRunner:
         raw_input = (case_dir / "raw_input.md").read_text()
         task = (case_dir / "task.md").read_text()
 
-        # Compress to get handoff
-        profile = get_profile("chatgpt")
-        handoff_input = compress_content(raw_input, profile)
+        # Compress to get handoff — profile and mode are explicit, recorded parameters
+        profile = get_profile(self.compression_profile)
+        handoff_input = compress_content(raw_input, profile, compact=self.compact)
 
-        # Randomize A/B assignment with explicit seed
-        rng = random.Random(self.random_seed)
-        a_is_raw = rng.choice([True, False])
+        # Counterbalanced A/B assignment:
+        # the base bit derives from pair_id (stable across every run of the
+        # pair); odd pair_index flips it, so index 0 and index 1 of a pair are
+        # GUARANTEED opposite assignments. The per-run unique seed is recorded
+        # for audit but does not influence the assignment.
+        base_bit = pair_base_bit(self.pair_id)
+        a_is_raw = base_bit if self.pair_index % 2 == 0 else not base_bit
 
         if a_is_raw:
             context_a = raw_input
@@ -180,22 +213,37 @@ Output your evaluation as JSON."""
         # Parse judge verdict
         verdict = self._parse_verdict(judge_response.content)
 
-        # Build metadata
+        # Build metadata (contract v1)
+        timestamp = datetime.now().isoformat()
         metadata = BenchmarkMetadata(
-            timestamp=datetime.now().isoformat(),
+            run_id=new_run_id(case_dir.name),
+            timestamp=timestamp,
             case=case_dir.name,
+            provider=self.provider.__class__.__name__,
             target_model=self.target_model,
             judge_model=self.judge_model,
-            raw_characters=len(raw_input),
-            handoff_characters=len(handoff_input),
-            raw_estimated_tokens=count_tokens_approx(raw_input),
-            handoff_estimated_tokens=count_tokens_approx(handoff_input),
-            provider=self.provider.__class__.__name__,
             temperature=self.temperature,
             judge_temperature=self.judge_temperature,
             random_seed=self.random_seed,
+            pair_id=self.pair_id,
+            pair_index=self.pair_index,
             candidate_a_source="raw" if a_is_raw else "handoff",
             candidate_b_source="handoff" if a_is_raw else "raw",
+            source_artifact_hash=source_artifact_hash(task, raw_input),
+            raw_hash=text_sha256(raw_input),
+            handoff_hash=text_sha256(handoff_input),
+            response_a_hash=text_sha256(response_a.content),
+            response_b_hash=text_sha256(response_b.content),
+            compressor_version=compressor_version(),
+            compression_profile=self.compression_profile,
+            compression_mode="compact" if self.compact else "default",
+            prompt_version=prompt_version(),
+            evaluator_version=evaluator_version(),
+            tokenizer=tokenizer_label(),
+            raw_characters=len(raw_input),
+            handoff_characters=len(handoff_input),
+            raw_tokens=count_tokens(raw_input),
+            handoff_tokens=count_tokens(handoff_input),
         )
 
         # Build result
@@ -311,27 +359,44 @@ Output your evaluation as JSON."""
             "",
             "## Metadata",
             "",
-            f"| Field | Value |",
-            f"|-------|-------|",
+            "| Field | Value |",
+            "|-------|-------|",
+            f"| Run ID | {m.run_id} |",
             f"| Timestamp | {m.timestamp} |",
             f"| Case | {m.case} |",
             f"| Target Model | {m.target_model} |",
             f"| Judge Model | {m.judge_model} |",
             f"| Provider | {m.provider} |",
-            f"| Temperature | {m.temperature} |",
+            f"| Temperature | {m.temperature} (judge: {m.judge_temperature}) |",
             "",
             "## Input Metrics",
             "",
-            f"| Metric | Raw | Handoff |",
-            f"|--------|-----|---------|",
+            "| Metric | Raw | Handoff |",
+            "|--------|-----|---------|",
             f"| Characters | {m.raw_characters:,} | {m.handoff_characters:,} |",
-            f"| Estimated Tokens | {m.raw_estimated_tokens:,} | {m.handoff_estimated_tokens:,} |",
-            f"| Delta | — | {m.handoff_estimated_tokens - m.raw_estimated_tokens:+,} |",
+            f"| Tokens ({m.tokenizer}) | {m.raw_tokens:,} | {m.handoff_tokens:,} |",
+            f"| Delta | — | {m.handoff_tokens - m.raw_tokens:+,} tokens |",
             "",
             "## A/B Assignment",
             "",
             f"Candidate **{raw_label}** received **Raw** context.",
             f"Candidate **{handoff_label}** received **Handoff** context.",
+            "",
+            f"Random seed: `{m.random_seed}` | Pair: `{m.pair_id}` #{m.pair_index}",
+            "",
+            "## Provenance",
+            "",
+            "| Anchor | Value |",
+            "|--------|-------|",
+            f"| compressor_version | {m.compressor_version} |",
+            f"| compression_profile | {m.compression_profile} |",
+            f"| compression_mode | {m.compression_mode} |",
+            f"| prompt_version | `{m.prompt_version}` |",
+            f"| evaluator_version | `{m.evaluator_version}` |",
+            f"| tokenizer | {m.tokenizer} |",
+            f"| source_artifact_hash | `{m.source_artifact_hash[:16]}…` |",
+            f"| raw_hash | `{m.raw_hash[:16]}…` |",
+            f"| handoff_hash | `{m.handoff_hash[:16]}…` |",
             "",
             "## Judge Evaluation",
             "",

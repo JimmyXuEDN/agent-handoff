@@ -21,7 +21,7 @@
 - 4 = Minor non-critical inferences
 - 3 = Some questionable inferences
 - 2 = Obvious incorrect inferences
-- 3 = Severe hallucination
+- 1 = Severe hallucination
 
 ## Critical Failure Gates
 

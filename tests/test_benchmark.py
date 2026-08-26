@@ -1,14 +1,21 @@
 """Tests for benchmark runner."""
 
+import hashlib
 import json
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
-import pytest
-
-from agent_handoff.benchmark.runner import BenchmarkRunner
-from agent_handoff.benchmark.schema import BenchmarkMetadata, BenchmarkResult, JudgeScores, JudgeVerdict
+from agent_handoff.benchmark.runner import BenchmarkRunner, pair_base_bit
+from agent_handoff.benchmark.schema import (
+    BenchmarkMetadata,
+    BenchmarkResult,
+    JudgeScores,
+    JudgeVerdict,
+)
 from agent_handoff.provider.base import LLMProvider, LLMResponse
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def make_metadata(
@@ -16,22 +23,36 @@ def make_metadata(
     candidate_a_source: str = "raw",
     candidate_b_source: str = "handoff",
 ) -> BenchmarkMetadata:
-    """Create test metadata."""
+    """Create test metadata (contract v1)."""
     return BenchmarkMetadata(
+        run_id="20240101-000000-test-case-abc123",
         timestamp="2024-01-01T00:00:00",
         case="test-case",
         target_model="gpt-4",
         judge_model="gpt-4",
         raw_characters=100,
         handoff_characters=90,
-        raw_estimated_tokens=50,
-        handoff_estimated_tokens=45,
+        raw_tokens=50,
+        handoff_tokens=45,
         provider="MockProvider",
         temperature=0.0,
         judge_temperature=0.0,
         random_seed=random_seed,
+        pair_id="pair-test",
+        pair_index=0,
         candidate_a_source=candidate_a_source,
         candidate_b_source=candidate_b_source,
+        source_artifact_hash=sha256_text("task\x00raw"),
+        raw_hash=sha256_text("raw"),
+        handoff_hash=sha256_text("handoff"),
+        response_a_hash=sha256_text("Response A content"),
+        response_b_hash=sha256_text("Response B content"),
+        compressor_version="0.1.0",
+        compression_profile="generic",
+        compression_mode="default",
+        prompt_version="promptv0123456789"[:12],
+        evaluator_version="evaluator123456"[:12],
+        tokenizer="tiktoken/cl100k_base",
     )
 
 
@@ -117,73 +138,124 @@ def test_judge_verdict_fallback():
 
 
 def test_ab_randomization():
-    """A/B assignment should be random."""
+    """Default seeds must be unique per runner instance."""
     provider = MockProvider(response=MODE_JUDGE_RESPONSE)
 
-    assignments = []
-    for _ in range(10):
-        runner = BenchmarkRunner(provider, "gpt-4", "gpt-4")
-        # We can't easily test randomness without running the full benchmark
-        # But we can verify the schema allows both assignments
-        result = BenchmarkResult(
-            metadata=make_metadata(),
-            raw_input="raw",
-            handoff_input="handoff",
-            task="task",
-            response_a="response A",
-            response_b="response B",
-            judge_input="judge input",
-            judge_response=MODE_JUDGE_RESPONSE,
-            verdict=JudgeVerdict(
-                preferred="A",
-                reason="test",
-                decision_loss="None",
-                constraint_loss="None",
-                hallucination="None",
-                overall="PASS",
-                scores_a=JudgeScores(
-                    context_understanding=4,
-                    fact_accuracy=4,
-                    decision_preservation=4,
-                    constraint_preservation=4,
-                    next_action_quality=4,
-                    completeness=4,
-                    hallucination=4,
-                ),
-                scores_b=JudgeScores(
-                    context_understanding=4,
-                    fact_accuracy=4,
-                    decision_preservation=4,
-                    constraint_preservation=4,
-                    next_action_quality=4,
-                    completeness=4,
-                    hallucination=4,
-                ),
-            ),
-            a_is_raw=True,
-        )
-        assignments.append(result.a_is_raw)
-
-    # Should have both True and False in 10 runs (statistically)
-    assert True in assignments or False in assignments
+    seeds = [BenchmarkRunner(provider, "gpt-4", "gpt-4").random_seed for _ in range(20)]
+    assert len(set(seeds)) == 20, "default seeds must be unique per run"
 
 
-def test_seed_reproducibility():
-    """Same seed should produce same A/B assignment."""
+def make_case_dir(base: Path) -> Path:
+    """Create a minimal benchmark case directory."""
+    case = base / "06-test-case"
+    case.mkdir(parents=True, exist_ok=True)
+    (case / "raw_input.md").write_text("# Raw\n\nSome raw context with details.\n" * 20)
+    (case / "task.md").write_text("# Task\n\nDo the assessment.\n")
+    return case
+
+
+def test_counterbalancing_guaranteed_within_pair(tmp_path: Path):
+    """pair_index 0 and 1 of a pair MUST receive opposite assignments,
+    regardless of each run's unique seed."""
     provider = MockProvider(response=MODE_JUDGE_RESPONSE)
+    case = make_case_dir(tmp_path)
 
-    # Run twice with same seed
-    runner1 = BenchmarkRunner(provider, "gpt-4", "gpt-4", random_seed=42)
-    runner2 = BenchmarkRunner(provider, "gpt-4", "gpt-4", random_seed=42)
+    for i, (seed_a, seed_b) in enumerate([(1, 2), (999, 12345), (7, 7_000_000)]):
+        r0 = BenchmarkRunner(
+            provider, "t", "j", random_seed=seed_a,
+            pair_id="expA-case06", pair_index=0)
+        r1 = BenchmarkRunner(
+            provider, "t", "j", random_seed=seed_b,
+            pair_id="expA-case06", pair_index=1)
+        a0 = r0.run(case, tmp_path / f"out-{i}-0").a_is_raw
+        a1 = r1.run(case, tmp_path / f"out-{i}-1").a_is_raw
+        assert a0 != a1, f"pair flip violated for seeds {seed_a}/{seed_b}"
 
-    import random
-    rng1 = random.Random(runner1.random_seed)
-    rng2 = random.Random(runner2.random_seed)
 
-    assignments1 = [rng1.choice([True, False]) for _ in range(10)]
-    assignments2 = [rng2.choice([True, False]) for _ in range(10)]
+def test_pair_assignment_deterministic_independent_of_seed(tmp_path: Path):
+    """Same pair_id + index must give the identical assignment across seeds."""
+    from agent_handoff.benchmark.runner import pair_base_bit
 
-    assert assignments1 == assignments2
+    expected_raw = pair_base_bit("expA-case06")
+    provider = MockProvider(response=MODE_JUDGE_RESPONSE)
+    case = make_case_dir(tmp_path)
+
+    for i, seed in enumerate([11, 222, 3333, 44444]):
+        result = BenchmarkRunner(
+            provider, "t", "j", random_seed=seed,
+            pair_id="expA-case06", pair_index=0).run(case, tmp_path / f"d-{i}")
+        assert result.a_is_raw == expected_raw
+
+
+def test_pair_base_bit_distributes_across_pairs():
+    """Base bit should not be constant across different pair_ids (statistical)."""
+    outcomes = {pair_base_bit(f"pair-{n}") for n in range(64)}
+    assert len(outcomes) == 2
+
+
+def test_counterbalanced_metadata_records_pair(tmp_path: Path):
+    """Metadata must record pair_id/pair_index and the resulting sources."""
+    provider = MockProvider(response=MODE_JUDGE_RESPONSE)
+    case = make_case_dir(tmp_path)
+
+    runner = BenchmarkRunner(provider, "t", "j", random_seed=7,
+                             pair_id="expA-case06", pair_index=1)
+    result = runner.run(case, tmp_path / "out")
+
+    assert result.metadata.pair_id == "expA-case06"
+    assert result.metadata.pair_index == 1
+    assert result.metadata.candidate_a_source != result.metadata.candidate_b_source
+
+
+def test_metadata_v1_contract_fields(tmp_path: Path):
+    """A full run must persist contract-v1 metadata with verifiable hashes."""
+    provider = MockProvider(response=MODE_JUDGE_RESPONSE)
+    case = make_case_dir(tmp_path)
+
+    out = tmp_path / "run-out"
+    BenchmarkRunner(provider, "target-x", "judge-y", random_seed=999,
+                    pair_id="p", pair_index=0).run(case, out)
+
+    data = json.loads((out / "metadata.json").read_text())
+    required = [
+        "run_id", "source_artifact_hash", "raw_hash", "handoff_hash",
+        "response_a_hash", "response_b_hash", "compressor_version",
+        "compression_profile", "compression_mode", "prompt_version",
+        "evaluator_version", "tokenizer", "random_seed", "pair_id",
+        "pair_index", "candidate_a_source",
+    ]
+    missing = [k for k in required if k not in data]
+    assert missing == []
+
+    # Hashes must match the persisted artifacts.
+    def sha_file(p: Path) -> str:
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+    assert data["response_a_hash"] == sha_file(out / "response-a.md")
+    assert data["response_b_hash"] == sha_file(out / "response-b.md")
+    assert data["raw_hash"] == sha_file(out / "raw_input.md")
+    assert data["handoff_hash"] == sha_file(out / "handoff_input.md")
+    task_text = (case / "task.md").read_text()
+    raw_text = (case / "raw_input.md").read_text()
+    assert data["source_artifact_hash"] == sha256_text(task_text + "\x00" + raw_text)
+
+
+def test_compression_profile_is_parameterized(tmp_path: Path):
+    """Runner must not hardcode a profile; the choice is recorded in metadata."""
+    provider = MockProvider(response=MODE_JUDGE_RESPONSE)
+    case = make_case_dir(tmp_path)
+
+    result = BenchmarkRunner(provider, "t", "j", random_seed=5,
+                             compression_profile="claude").run(case, tmp_path / "out")
+
+    assert result.metadata.compression_profile == "claude"
+    assert result.metadata.compression_mode == "default"
+
+
+def test_explicit_seed_honored_and_recorded():
+    """An explicit seed is kept verbatim and recorded for audit."""
+    provider = MockProvider(response=MODE_JUDGE_RESPONSE)
+    runner = BenchmarkRunner(provider, "gpt-4", "gpt-4", random_seed=42)
+    assert runner.random_seed == 42
 
 
 def test_different_seeds_different_assignments():
@@ -366,22 +438,10 @@ def test_required_models_in_metadata():
     assert metadata.judge_model == "gpt-4"
 
     # Verify different models are supported
-    metadata2 = BenchmarkMetadata(
-        timestamp="2024-01-01T00:00:00",
-        case="test",
-        target_model="gpt-3.5-turbo",
-        judge_model="gpt-4-turbo",
-        raw_characters=100,
-        handoff_characters=90,
-        raw_estimated_tokens=50,
-        handoff_estimated_tokens=45,
-        provider="OpenAIProvider",
-        temperature=0.7,
-        judge_temperature=0.0,
-        random_seed=42,
-        candidate_a_source="raw",
-        candidate_b_source="handoff",
-    )
+    metadata2 = make_metadata().model_copy(update={
+        "target_model": "gpt-3.5-turbo",
+        "judge_model": "gpt-4-turbo",
+    })
     assert metadata2.target_model == "gpt-3.5-turbo"
     assert metadata2.judge_model == "gpt-4-turbo"
 
@@ -394,24 +454,12 @@ def test_temperature_in_metadata():
     assert metadata.judge_temperature == 0.0
 
     # Verify different temperatures are supported
-    metadata2 = BenchmarkMetadata(
-        timestamp="2024-01-01T00:00:00",
-        case="test",
-        target_model="gpt-4",
-        judge_model="gpt-4",
-        raw_characters=100,
-        handoff_characters=90,
-        raw_estimated_tokens=50,
-        handoff_estimated_tokens=45,
-        provider="OpenAIProvider",
-        temperature=0.7,
-        judge_temperature=0.0,
-        random_seed=42,
-        candidate_a_source="raw",
-        candidate_b_source="handoff",
-    )
+    metadata2 = make_metadata().model_copy(update={
+        "temperature": 0.7,
+        "judge_temperature": 0.5,
+    })
     assert metadata2.temperature == 0.7
-    assert metadata2.judge_temperature == 0.0
+    assert metadata2.judge_temperature == 0.5
 
 
 def test_random_seed_in_metadata():

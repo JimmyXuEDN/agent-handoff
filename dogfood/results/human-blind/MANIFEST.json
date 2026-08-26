@@ -1,0 +1,127 @@
+{
+  "manifest_version": 1,
+  "generator": "scripts/build_blind.py",
+  "generated_at": "2026-08-26T09:36:39.149596+00:00",
+  "runs_dir": "dogfood/runs",
+  "cases": {
+    "case-01-architecture-audit": {
+      "run_dir": "dogfood/runs/20260825-090558-01-architecture-audit",
+      "blind_file": "case-01-architecture-audit.md",
+      "blind_file_sha256": "9dbca2e3096886e8582f7d9439f9f27f1d17cdec3ca9617fa4433bd6547fd407",
+      "source_sha256": {
+        "raw_input.md": "94a9587b3c9109fdacdad1d19e43a0434a3a666cb082d90d1b4e0ed43ae99b5e",
+        "task.md": "718d1e0523792f5ea6f4a2226f8ceea25ea3986df6447e8efab5066c7439f26a",
+        "response-a.md": "2b65f3cfbc79a8452b82ea9f23a25327ef7d476584a87bafafb6afc23458a597",
+        "response-b.md": "c216b72c5dcee2f6634478e1e9dc0c142bbd2218d4c00a8580d36274ac6982b1",
+        "handoff_input.md": "94a9587b3c9109fdacdad1d19e43a0434a3a666cb082d90d1b4e0ed43ae99b5e",
+        "metadata.json": "9fe5706d3f7a7c101b3b32c49e06d9f14128b3377ae6552af819bc550ec1cef3"
+      },
+      "candidate_a_sha256": "2b65f3cfbc79a8452b82ea9f23a25327ef7d476584a87bafafb6afc23458a597",
+      "candidate_b_sha256": "c216b72c5dcee2f6634478e1e9dc0c142bbd2218d4c00a8580d36274ac6982b1",
+      "candidate_a_source_label": "raw",
+      "candidate_b_source_label": "handoff"
+    },
+    "case-06-claude-cli-real": {
+      "run_dir": "dogfood/runs/20260825-100451-06-claude-cli-real",
+      "blind_file": "case-06-claude-cli-real.md",
+      "blind_file_sha256": "9982821e33b91249e3979a80294692e57839cf8ec6c816a4257b8cb6a05cd1a5",
+      "source_sha256": {
+        "raw_input.md": "53670daba1c3b18567592d01663b5a4bed219d24be1a18715aacbe220d327208",
+        "task.md": "32bc444d99d3154ffd08cd485f72b70d9f07999b56c3df326fa723d1b15f77ae",
+        "response-a.md": "407b65e77d5313792f71db93c32eeae83fed39f18d11234127f69d002d43c453",
+        "response-b.md": "ea211e8cf40e620915cad60cedd57c94debec61281996d35fbe29847235b8b78",
+        "handoff_input.md": "d58f7036500025b5d2817b9cbfa64e6b3d7c2f8a138f88e829772d3a76647a16",
+        "metadata.json": "40470fd446c7ea6d9d867ad7795ff40188a74dd67489c52b3e97150b1b5771bf"
+      },
+      "candidate_a_sha256": "407b65e77d5313792f71db93c32eeae83fed39f18d11234127f69d002d43c453",
+      "candidate_b_sha256": "ea211e8cf40e620915cad60cedd57c94debec61281996d35fbe29847235b8b78",
+      "candidate_a_source_label": "raw",
+      "candidate_b_source_label": "handoff"
+    },
+    "case-07-architecture-analysis": {
+      "run_dir": "dogfood/runs/20260825-131902-07-architecture-analysis",
+      "blind_file": "case-07-architecture-analysis.md",
+      "blind_file_sha256": "98e8c0ca2f76d4305d34a05e76cec3f1f6b4ab5fcf4e5d209019a518e43eaa4b",
+      "source_sha256": {
+        "raw_input.md": "6704c279cd5004ddf92d86a209926e4af6603abb569ce6fee5d1f41e81178e76",
+        "task.md": "3c817d40f1bcbef13e38e99bc7108b5c882c3504456b1a8e04951000644673a5",
+        "response-a.md": "9d84afe5928e7124b30fa335ccd877b54da8c85152fdd75004a3564cbd3226cb",
+        "response-b.md": "977aa5903b979df41dfa06b842cc349dd7ca1de8e539c1d3026f345a3b210aa3",
+        "handoff_input.md": "209e1f4b9351abd7ff3fa6c89d0daae0f7c87cd27adae6ba3693d38094a06352",
+        "metadata.json": "fea6254624bc4e0cd368caad1a69f7c6efa67b905f30ec6ed7f0563a943ef894"
+      },
+      "candidate_a_sha256": "9d84afe5928e7124b30fa335ccd877b54da8c85152fdd75004a3564cbd3226cb",
+      "candidate_b_sha256": "977aa5903b979df41dfa06b842cc349dd7ca1de8e539c1d3026f345a3b210aa3",
+      "candidate_a_source_label": "raw",
+      "candidate_b_source_label": "handoff"
+    },
+    "case-08-coding-implementation": {
+      "run_dir": "dogfood/runs/20260825-132028-08-coding-implementation",
+      "blind_file": "case-08-coding-implementation.md",
+      "blind_file_sha256": "3eeface78a1bf8ec38483d475836c61230b40cb53b480c29fe45390d46ea7399",
+      "source_sha256": {
+        "raw_input.md": "962e6cd810157c90be89e32ab0d14a272f5d8a0b6dab15a26a015e62bc621bf3",
+        "task.md": "3f03591d473858c7eca3885f4ab7faa9e4154a501608aa4cb035ff3ab34f1fa1",
+        "response-a.md": "c0b3ee2a47d82395d8268aadad90c2284497228c8be4291ed3fb3c9ada9e7228",
+        "response-b.md": "2efea502c3bb60b27cf59a306abb420e9e6440691792d1a914459e262170ee90",
+        "handoff_input.md": "962e6cd810157c90be89e32ab0d14a272f5d8a0b6dab15a26a015e62bc621bf3",
+        "metadata.json": "f26086b15fe8de26eb1490db01aa948edd8c113a2bf87742b3e75a568def00ce"
+      },
+      "candidate_a_sha256": "c0b3ee2a47d82395d8268aadad90c2284497228c8be4291ed3fb3c9ada9e7228",
+      "candidate_b_sha256": "2efea502c3bb60b27cf59a306abb420e9e6440691792d1a914459e262170ee90",
+      "candidate_a_source_label": "raw",
+      "candidate_b_source_label": "handoff"
+    },
+    "case-09-long-agent-session": {
+      "run_dir": "dogfood/runs/20260825-132438-09-long-agent-session",
+      "blind_file": "case-09-long-agent-session.md",
+      "blind_file_sha256": "b3475bc4a1c418ab97c4ebdc44ab00abaa295ecf161118bd97f4a16e56c4bff1",
+      "source_sha256": {
+        "raw_input.md": "e7d4619ded8b3061160b2f375310c2191506a008dbc2f1b228a012236461bdf9",
+        "task.md": "ec947c89eccd584a62022c46fe3f9f41f7798812e14ca92719e0009fe9eb06d6",
+        "response-a.md": "1ff124129b4113abf6b8c6e42f8f83fde73589e5428d2282bcfdd24d5ea49474",
+        "response-b.md": "dece1b245974353154a480cac63cdb1df618ba63135e0c42a89ab75246c74fc2",
+        "handoff_input.md": "e7d4619ded8b3061160b2f375310c2191506a008dbc2f1b228a012236461bdf9",
+        "metadata.json": "cc1711ec704895e266587254db01669dbd5c08203a24601beef88d2a95d4ef23"
+      },
+      "candidate_a_sha256": "1ff124129b4113abf6b8c6e42f8f83fde73589e5428d2282bcfdd24d5ea49474",
+      "candidate_b_sha256": "dece1b245974353154a480cac63cdb1df618ba63135e0c42a89ab75246c74fc2",
+      "candidate_a_source_label": "raw",
+      "candidate_b_source_label": "handoff"
+    },
+    "case-06-claude-cli-real--20260826-171748-06-claude-cli-real-21d56c": {
+      "run_dir": "dogfood/runs/20260826-171710-06-claude-cli-real",
+      "blind_file": "case-06-claude-cli-real--20260826-171748-06-claude-cli-real-21d56c.md",
+      "blind_file_sha256": "a6174ac3cf0634abcb700982f949d9fa2637ee683513c2d9393405240b6dfb91",
+      "source_sha256": {
+        "raw_input.md": "53670daba1c3b18567592d01663b5a4bed219d24be1a18715aacbe220d327208",
+        "task.md": "32bc444d99d3154ffd08cd485f72b70d9f07999b56c3df326fa723d1b15f77ae",
+        "response-a.md": "befc0fa1e363eb9ccdabccc46b9cb45afae0366bc9b5c8b77c2fc9ccd4044f0d",
+        "response-b.md": "1ff14ca4f0cfe96dfa960d70efebd12df3f90b5d071ce7ce9c17d12e229ae2db",
+        "handoff_input.md": "d58f7036500025b5d2817b9cbfa64e6b3d7c2f8a138f88e829772d3a76647a16",
+        "metadata.json": "415c6039004de16637b5d0cd87372cc1a556108c64b11c8719ccc266df75c3cd"
+      },
+      "candidate_a_sha256": "befc0fa1e363eb9ccdabccc46b9cb45afae0366bc9b5c8b77c2fc9ccd4044f0d",
+      "candidate_b_sha256": "1ff14ca4f0cfe96dfa960d70efebd12df3f90b5d071ce7ce9c17d12e229ae2db",
+      "candidate_a_source_label": "raw",
+      "candidate_b_source_label": "handoff"
+    },
+    "case-06-claude-cli-real--20260826-172754-06-claude-cli-real-f09d2f": {
+      "run_dir": "dogfood/runs/20260826-172714-06-claude-cli-real",
+      "blind_file": "case-06-claude-cli-real--20260826-172754-06-claude-cli-real-f09d2f.md",
+      "blind_file_sha256": "09e2d22f279b167e86c1c8d93d976d4ea2409b41582be91a85c2b6a855b8ebe5",
+      "source_sha256": {
+        "raw_input.md": "53670daba1c3b18567592d01663b5a4bed219d24be1a18715aacbe220d327208",
+        "task.md": "32bc444d99d3154ffd08cd485f72b70d9f07999b56c3df326fa723d1b15f77ae",
+        "response-a.md": "c6563f7c14c2afcd86cc8b7b41c5d2c88fef01b2aa4a2fe67b63d719474dae67",
+        "response-b.md": "cc1483664261f9966a08891fe825f549a7cfc416156a0db9e4f7233e5e2a6e42",
+        "handoff_input.md": "d58f7036500025b5d2817b9cbfa64e6b3d7c2f8a138f88e829772d3a76647a16",
+        "metadata.json": "52e955a93e23baa351422ba35335a2a62aee1d5c2c5baa87f3c8914ff6001e35"
+      },
+      "candidate_a_sha256": "c6563f7c14c2afcd86cc8b7b41c5d2c88fef01b2aa4a2fe67b63d719474dae67",
+      "candidate_b_sha256": "cc1483664261f9966a08891fe825f549a7cfc416156a0db9e4f7233e5e2a6e42",
+      "candidate_a_source_label": "handoff",
+      "candidate_b_source_label": "raw"
+    }
+  }
+}

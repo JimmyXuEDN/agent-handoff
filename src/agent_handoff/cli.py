@@ -200,17 +200,38 @@ def evaluate_cmd(
 
 @app.command("benchmark")
 def benchmark_cmd(
-    case: Path = typer.Option(..., "--case", "-c", help="Case directory (containing raw_input.md and task.md)"),
-    target_model: str = typer.Option(..., "--model", "-m", help="Target LLM model (required)"),
-    judge_model: str = typer.Option(..., "--judge", "-j", help="Judge LLM model (required)"),
-    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Output directory"),
-    temperature: float = typer.Option(0.0, "--temperature", help="Temperature for target model"),
-    judge_temperature: float = typer.Option(0.0, "--judge-temperature", help="Temperature for judge model"),
-    seed: Optional[int] = typer.Option(None, "--seed", help="Random seed for reproducibility"),
+    case: Path = typer.Option(
+        ..., "--case", "-c",
+        help="Case directory (containing raw_input.md and task.md)"),
+    target_model: str = typer.Option(
+        ..., "--model", "-m", help="Target LLM model (required)"),
+    judge_model: str = typer.Option(
+        ..., "--judge", "-j", help="Judge LLM model (required)"),
+    output: Optional[Path] = typer.Option(
+        None, "--output", "-o", help="Output directory"),
+    temperature: float = typer.Option(
+        0.0, "--temperature", help="Temperature for target model"),
+    judge_temperature: float = typer.Option(
+        0.0, "--judge-temperature", help="Temperature for judge model"),
+    seed: int | None = typer.Option(
+        None, "--seed",
+        help="Explicit seed (default: unique random per run; recorded in metadata)"),
+    profile: str = typer.Option(
+        "generic", "--profile",
+        help=f"Compression profile: {', '.join(TARGET_NAMES)}"),
+    compact: bool = typer.Option(
+        False, "--compact", help="Use compressor compact mode"),
+    pair_id: str | None = typer.Option(
+        None, "--pair-id", help="Counterbalanced pair identifier"),
+    pair_index: int = typer.Option(
+        0, "--pair-index", min=0,
+        help="Position within pair (assignment flips per index)"),
 ) -> None:
     """Run A/B benchmark experiment.
 
     Compares raw context vs handoff context on the same task using LLM judges.
+    Each run gets a unique random seed by default; runs sharing --pair-id with
+    different --pair-index values are counterbalanced (A/B flipped).
 
     Requires environment variables:
     - OPENAI_API_KEY: API key for LLM calls
@@ -218,11 +239,13 @@ def benchmark_cmd(
 
     Examples:
 
-        # Run benchmark on case 01
-        handoff benchmark --case dogfood/benchmark/01-architecture-audit --model gpt-4 --judge gpt-4
-
-        # With custom seed for reproducibility
-        handoff benchmark --case dogfood/benchmark/01-architecture-audit --model gpt-4 --judge gpt-4 --seed 42
+        # Counterbalanced pair of runs on case 06 (Experiment A shape)
+        handoff benchmark --case dogfood/benchmark/06-claude-cli-real \
+            --model deepseek-chat --judge deepseek-chat \
+            --pair-id expA-case06 --pair-index 0
+        handoff benchmark --case dogfood/benchmark/06-claude-cli-real \
+            --model deepseek-chat --judge deepseek-chat \
+            --pair-id expA-case06 --pair-index 1
     """
     # Validate case directory
     if not case.exists():
@@ -235,6 +258,11 @@ def benchmark_cmd(
 
     if not (case / "task.md").exists():
         console.print(f"[red]Error:[/red] task.md not found in {case}")
+        raise typer.Exit(1)
+
+    if profile not in TARGET_NAMES:
+        console.print(f"[red]Error:[/red] Unknown profile: {profile}")
+        console.print(f"Available profiles: {', '.join(TARGET_NAMES)}")
         raise typer.Exit(1)
 
     # Initialize provider
@@ -262,6 +290,10 @@ def benchmark_cmd(
         temperature=temperature,
         judge_temperature=judge_temperature,
         random_seed=seed,
+        pair_id=pair_id,
+        pair_index=pair_index,
+        compression_profile=profile,
+        compact=compact,
     )
 
     try:
@@ -278,9 +310,9 @@ def benchmark_cmd(
     table.add_column("Metric", style="cyan")
     table.add_column("Value", style="green")
     table.add_row("Case", m.case)
-    table.add_row("Raw Tokens", f"{m.raw_estimated_tokens:,}")
-    table.add_row("Handoff Tokens", f"{m.handoff_estimated_tokens:,}")
-    table.add_row("Delta", f"{m.handoff_estimated_tokens - m.raw_estimated_tokens:+,}")
+    table.add_row(f"Raw Tokens ({m.tokenizer})", f"{m.raw_tokens:,}")
+    table.add_row("Handoff Tokens", f"{m.handoff_tokens:,}")
+    table.add_row("Delta", f"{m.handoff_tokens - m.raw_tokens:+,}")
     table.add_row("Preferred", v.preferred)
     table.add_row("Overall", v.overall)
     console.print(table)
